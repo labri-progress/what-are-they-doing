@@ -10,7 +10,7 @@ the reader has to compare by eye.
 Two constraints shape the design.
 
 First, the collected data carry no local time zone: 144,537 of 146,940 commits in
-data/exports-RQ4/commits.csv are stamped +00:00, so fixed-clock windows such as
+data/temporal-spatial/commits.csv are stamped +00:00, so fixed-clock windows such as
 10:00-17:59 measure the wrong clock. The measures here are therefore either
 time-zone invariant (circular windows, run lengths) or anchored to each developer's
 own densest window. The fixed-clock shares still belong in the paper; they come from
@@ -504,12 +504,12 @@ def episode_summary(values: list[float], width: int, min_days: int = 7) -> dict:
 
 
 def load_weekly_summary(path: str) -> dict[str, list[dict[str, str]]]:
-    """Weekly aggregates as shipped in data/exports-RQ4/weekly_summary.csv.
+    """Weekly aggregates as shipped in data/temporal-spatial/weekly_summary.csv.
 
-    These are read rather than recomputed: the file groups commits into 7-day windows
-    anchored on each developer's first commit, not into ISO weeks, and recomputing
-    them with ISO weeks yields 29 windows for Dicklesworthstone where the file has 34,
-    which shifts the mean from 28.15 to 31.14 active repositories per week.
+    Weeks are ISO calendar weeks, taken from the UTC day of each commit, so a week
+    that straddles a month boundary is one row. Read the file rather than
+    recomputing the aggregates: it also carries the per-week Gini coefficient and
+    active-repository count that the repo-distribution measures need.
     """
     per: dict[str, list[dict[str, str]]] = collections.defaultdict(list)
     with open(path, newline="", encoding="utf-8") as handle:
@@ -569,9 +569,9 @@ def summarize_repositories(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--commits", default="data/exports-RQ4/commits.csv")
-    parser.add_argument("--sessions", default="data/exports-RQ4/sessions.csv")
-    parser.add_argument("--weekly", default="data/exports-RQ4/weekly_summary.csv")
+    parser.add_argument("--commits", default="data/temporal-spatial/commits.csv")
+    parser.add_argument("--sessions", default="data/temporal-spatial/sessions.csv")
+    parser.add_argument("--weekly", default="data/temporal-spatial/weekly_summary.csv")
     parser.add_argument("--json", default=None, help="write the full result to this path")
     parser.add_argument("--quiet-threshold", type=float, default=1.0,
                         help="rest phase = longest run of hours below this multiple of the "

@@ -138,13 +138,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--export-all",
         action="store_true",
-        help="Process all local monthly sample JSON files in data/ and export aggregated CSVs to data/exports-RQ4.",
+        help="Process all local monthly sample JSON files in data/ and export aggregated CSVs to data/temporal-spatial.",
     )
     parser.add_argument(
         "--export-dir",
         type=str,
-        default=str(DATA_DIR / "exports-RQ4"),
-        help="Directory to write CSV exports when using --export-all (default: data/exports-RQ4)",
+        default=str(DATA_DIR / "temporal-spatial"),
+        help="Directory to write CSV exports when using --export-all (default: data/temporal-spatial)",
     )
     return parser.parse_args()
 
@@ -618,6 +618,11 @@ def export_all_samples(data_dir: Path, export_dir: Path) -> None:
     export_dir = Path(export_dir)
     export_dir.mkdir(parents=True, exist_ok=True)
 
+    # The run, handoff and repo-distribution tables are purely switching measures,
+    # so they live in their own subdirectory next to the plots derived from them.
+    switching_dir = export_dir / "switching"
+    switching_dir.mkdir(parents=True, exist_ok=True)
+
     groups = find_sample_groups(data_dir)
 
     # prepare CSV writers
@@ -625,9 +630,9 @@ def export_all_samples(data_dir: Path, export_dir: Path) -> None:
     day_f = open(export_dir / "day_summary.csv", "w", newline="", encoding="utf-8")
     weekly_f = open(export_dir / "weekly_summary.csv", "w", newline="", encoding="utf-8")
     sessions_f = open(export_dir / "sessions.csv", "w", newline="", encoding="utf-8")
-    runs_f = open(export_dir / "runs.csv", "w", newline="", encoding="utf-8")
-    handoffs_f = open(export_dir / "handoffs.csv", "w", newline="", encoding="utf-8")
-    repo_dist_f = open(export_dir / "repo_distribution.csv", "w", newline="", encoding="utf-8")
+    runs_f = open(switching_dir / "runs.csv", "w", newline="", encoding="utf-8")
+    handoffs_f = open(switching_dir / "handoffs.csv", "w", newline="", encoding="utf-8")
+    repo_dist_f = open(switching_dir / "repo_distribution.csv", "w", newline="", encoding="utf-8")
 
     commits_w = csv.writer(commits_f)
     day_w = csv.writer(day_f)
