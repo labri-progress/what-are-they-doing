@@ -646,6 +646,11 @@ def export_all_samples(data_dir: Path, export_dir: Path) -> None:
     repo_dist_w.writerow(["developer", "month", "repo", "commits", "share"])
 
     try:
+        # Weekly rows must span month boundaries: an ISO week that straddles two
+        # months has commits in two sample files, so accumulating per developer and
+        # emitting after the loop is what keeps one row per week.
+        weekly_by_dev: dict[str, list[CommitRecord]] = defaultdict(list)
+
         for (dev, month), paths in groups.items():
             # load and aggregate commits from all files for this developer-month
             all_commits: list[CommitRecord] = []
@@ -669,8 +674,8 @@ def export_all_samples(data_dir: Path, export_dir: Path) -> None:
             day_summaries = build_day_summaries(all_commits)
             sessions = sessionize_commits(all_commits, threshold_minutes=30)
             session_switches = session_switch_counts(sessions)
-            weekly_groups = group_commits_by_iso_week(all_commits)
             handoffs = Counter((l, r) for l, r in zip(seq, seq[1:]) if l != r)
+            weekly_by_dev[dev].extend(all_commits)
 
             # write commits
             for c in all_commits:
@@ -683,15 +688,7 @@ def export_all_samples(data_dir: Path, export_dir: Path) -> None:
                 eff = ""
                 day_w.writerow([dev, month, ds.day, ds.commits, reported, ds.unique_repos, ds.switches, eff])
 
-            # weekly summary
-            for wk, wk_commits in weekly_groups.items():
-                wcount = len(wk_commits)
-                w_repo_counts = Counter(c.repo for c in wk_commits)
-                w_gini = gini_coefficient_from_counts(w_repo_counts)
-                w_active = sum(1 for v in w_repo_counts.values() if v >= 2)
-                top_repo, top_count = w_repo_counts.most_common(1)[0]
-                week_start = min(c.committed_at for c in wk_commits).isoformat()
-                weekly_w.writerow([dev, wk, week_start, wcount, f"{w_gini:.6f}", w_active, top_repo, f"{top_count/wcount:.4f}"])
+            # weekly summary is written after the loop, once per developer-week
 
             # sessions
             for i, s in enumerate(sessions, 1):
@@ -714,6 +711,17 @@ def export_all_samples(data_dir: Path, export_dir: Path) -> None:
             total_commits = len(all_commits)
             for repo, cnt in repo_counts.most_common():
                 repo_dist_w.writerow([dev, month, repo, cnt, f"{cnt/total_commits:.6f}"])
+
+        for dev in sorted(weekly_by_dev):
+            for wk, wk_commits in group_commits_by_iso_week(weekly_by_dev[dev]).items():
+                wcount = len(wk_commits)
+                w_repo_counts = Counter(c.repo for c in wk_commits)
+                w_gini = gini_coefficient_from_counts(w_repo_counts)
+                w_active = sum(1 for v in w_repo_counts.values() if v >= 2)
+                top_repo, top_count = w_repo_counts.most_common(1)[0]
+                year, week = (int(x) for x in wk.split("-"))
+                week_start = date.fromisocalendar(year, week, 1).isoformat()
+                weekly_w.writerow([dev, wk, week_start, wcount, f"{w_gini:.6f}", w_active, top_repo, f"{top_count/wcount:.4f}"])
     finally:
         commits_f.close()
         day_f.close()

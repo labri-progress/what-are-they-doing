@@ -319,9 +319,7 @@ object DataAnalysis {
           )
         },
         totalCommits = weeks.map { week =>
-          val fromSummary = ContributionSummaries.totalCommitsFromSummary(handle, week)
-          if fromSummary > 0 then fromSummary
-          else commitTypeTotalsByDeveloperWeek((handle, week))
+          commitTypeSampledByDeveloperWeek.getOrElse((handle, week), 0)
         },
         sampledCommits = weeks.map(week => commitTypeSampledByDeveloperWeek.getOrElse((handle, week), 0))
       )
@@ -368,9 +366,7 @@ object DataAnalysis {
         )
       }.toVector
       val totals = weekKeys.map { week =>
-        val fromSummary = ContributionSummaries.totalCommitsFromSummary(handle, week)
-        if fromSummary > 0 then fromSummary
-        else rows.find(_.period_iso == week.toString).map(_.total_commits).getOrElse(0)
+        rows.find(_.period_iso == week.toString).map(_.sampled_commits).getOrElse(0)
       }.toVector
       val sampled = weekKeys.map { week =>
         rows.find(_.period_iso == week.toString).map(_.sampled_commits).getOrElse(0)

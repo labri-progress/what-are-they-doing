@@ -42,7 +42,7 @@ DEFAULT_SUMMARY = REPO_ROOT / "figures" / "agent-commit-coevolution.txt"
 DEFAULT_PER_DEVELOPER_OUTPUT = (
     REPO_ROOT / "figures" / "agent-commit-coevolution-per-developer.png"
 )
-SNAPSHOT_RE = re.compile(r"^(?P<handle>.+)-(?P<month>\d{4}-\d{2})$")
+SNAPSHOT_RE = re.compile(r"^(?P<handle>.+)-(?P<month>\d{4}-\d{2})(?:-\d+)?$")
 
 sys.path.insert(0, str(REPO_ROOT / "agent-mining"))
 from heuristic import load_heuristics, _match_pattern  # noqa: E402
@@ -176,11 +176,17 @@ def detect_agents(
 def load_stats_by_developer(
     granularity: str, start: date | None, end: date | None
 ) -> tuple[list[date], dict[str, dict[date, PeriodStats]], list[str]]:
-    """Bucket stats per developer, keyed by the same period keys for everyone."""
+    """Bucket stats per developer, keyed by the same period keys for everyone.
+
+    Deduplicates by `(developer, sha)`: one commit can appear in more than one
+    repository when a developer pushes it to both a fork and its upstream, and
+    counting it twice inflates both the record total and the agent share.
+    """
     tracked_handles = load_developers()
     heuristics_by_agent = load_heuristics(str(AGENTS_DIR))
     per_developer: dict[str, defaultdict[date, PeriodStats]] = {}
     all_keys: set[date] = set()
+    seen_shas: set[tuple[str, str]] = set()
 
     for path in sorted(DATA_DIR.glob("*.json")):
         match = SNAPSHOT_RE.match(path.stem)
@@ -210,8 +216,12 @@ def load_stats_by_developer(
             period.total_commits += int(day_info.get("total_count", 0))
 
             for commit in day_info.get("commits", []):
+                sha = commit.get("sha", "")
+                if (handle, sha) in seen_shas:
+                    continue
+                seen_shas.add((handle, sha))
                 period.commit_records += 1
-                detail = load_commit_detail(commit.get("sha", ""))
+                detail = load_commit_detail(sha)
                 if detect_agents(commit, detail, heuristics_by_agent):
                     period.agent_commit_records += 1
 
@@ -298,7 +308,10 @@ def summarize(
     total_commits = sum(item.total_commits for item in stats)
     total_records = sum(item.commit_records for item in stats)
     total_agent_records = sum(item.agent_commit_records for item in stats)
-    xs = [float(item.total_commits) for item in stats]
+    # Both correlations use retrieved commit records for volume, so that volume and
+    # share share one basis: `total_commits` is GitHub's reported count, which is
+    # higher and capped per day, and mixing the two would compare across bases.
+    xs = [float(item.commit_records) for item in stats]
     ys = [float(item.agent_commit_records) for item in stats]
     agent_share_series = [item.agent_share for item in stats]
     raw_r = pearson(xs, ys)
@@ -343,15 +356,18 @@ def plot(
     keys = [item.key for item in stats if item.key is not None]
     labels = display_labels(keys, granularity)
     total_commits = [item.total_commits for item in stats]
+    commit_records = [item.commit_records for item in stats]
     agent_records = [item.agent_commit_records for item in stats]
     agent_shares = [item.agent_share for item in stats]
 
+    # Correlate against retrieved commit records so that volume and share share one
+    # basis; `total_commits` counts GitHub's reported total, which is capped per day.
     raw_r = pearson(
-        [float(value) for value in total_commits],
+        [float(value) for value in commit_records],
         [float(value) for value in agent_records],
     )
     share_r = pearson(
-        [float(value) for value in total_commits],
+        [float(value) for value in commit_records],
         [float(value) for value in agent_shares],
     )
 
@@ -430,11 +446,12 @@ def per_developer_correlations(
     for handle in sorted(per_developer):
         row = per_developer[handle]
         totals = [float(row[key].total_commits) for key in period_keys]
+        records = [float(row[key].commit_records) for key in period_keys]
         agents = [float(row[key].agent_commit_records) for key in period_keys]
         shares = [row[key].agent_share for key in period_keys]
         results[handle] = {
-            "total_vs_agent_records": pearson(totals, agents),
-            "total_vs_agent_share": pearson(totals, shares),
+            "total_vs_agent_records": pearson(records, agents),
+            "total_vs_agent_share": pearson(records, shares),
             "periods_with_commits": float(sum(1 for value in totals if value > 0)),
         }
     return results

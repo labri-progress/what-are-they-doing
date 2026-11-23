@@ -152,6 +152,7 @@ keyring.set_password("login2", "github_token", "<your-token>")
 | `detect-agents.py` | Detects which coding agents (Claude Code, Cursor, etc.) are used in a developer's commits via agent-mining heuristics (co-author trailers, message patterns, config files). Usage: `python script/detect-agents.py data/steipete-2025-12.json` |
 | `histogram-commit-time.py` | Prints a horizontal bar chart of commit counts by UTC hour from a monthly data file. Usage: `python script/histogram-commit-time.py data/steipete-2025-12.json` |
 | `analyze-work-schedule.py` | Clones every repository of the dataset (commits only) to recover each commit's local time from its Git author date, and prints per-developer shares of office-hour, night, Saturday and weekend commits (paper, RQ1). Usage: `python script/analyze-work-schedule.py data CLONE_DIR` |
+| `analyze-activity-rhythm.py` | Computes, from the exported CSVs, the workload measures behind the merged RQ1: densest 8-hour window, rest-phase length, weekend share, monthly trajectory shape, multi-resolution episodes of elevated activity, and repository dispersion (Gini, switches per day and session). Also prints the pre-agent baseline constants it compares against. Usage: `python script/analyze-activity-rhythm.py [--commits PATH] [--sessions PATH] [--weekly PATH] [--json PATH]` |
 | `plot-commits-over-time-separate.py` | Same chart with one subplot per developer. Saves to `data/commits-over-time-separate.png`. |
 
 ### Typical Workflow
