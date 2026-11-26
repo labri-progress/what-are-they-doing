@@ -12,6 +12,11 @@ aggregated per developer, so a week that straddles a month boundary is one row,
 and the weekly grid needed for run detection has to be rebuilt from raw commits
 anyway.
 
+ISO weeks that the corpus does not cover completely are excluded. The collection
+window starts and ends mid-week, so the first and last weeks hold fewer than seven
+days, and counting them understates the week's own total. The excluded weeks are
+reported in the output header rather than dropped silently.
+
 Two rankings are reported per developer, because they select different runs:
 
 - steepest: max((peak - floor) / weeks), i.e. commits lost per week per week
@@ -50,31 +55,61 @@ def week_start(year: int, week: int) -> date:
     return date.fromisocalendar(year, week, 1)
 
 
-def load_weekly(path: Path) -> dict[str, dict[tuple[int, int], int]]:
-    """Return {developer: {(iso_year, iso_week): commits}}."""
+def load_weekly(
+    path: Path,
+) -> tuple[dict[str, dict[tuple[int, int], int]], date, date]:
+    """Return {developer: {week: commits}} plus the first and last day of the data."""
     counts: dict[str, collections.Counter[tuple[int, int]]] = collections.defaultdict(
         collections.Counter
     )
+    first: date | None = None
+    last: date | None = None
     with path.open(newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
+            day = date.fromisoformat(row["day_iso"])
             counts[row["developer"]][iso_week(row["day_iso"])] += 1
-    return counts
+            first = day if first is None or day < first else first
+            last = day if last is None or day > last else last
+    if first is None or last is None:
+        raise SystemExit(f"no commits found in {path}")
+    return counts, first, last
 
 
-def weekly_grid(weeks: dict[tuple[int, int], int]) -> list[tuple[date, int]]:
+def fully_covered(week: tuple[int, int], first: date, last: date) -> bool:
+    """True when all seven days of the ISO week lie inside the data range.
+
+    The collection window starts and ends mid-week (2025-09-01 is a Monday, but
+    2026-04-30 is a Thursday), so the first and last ISO weeks of the corpus hold
+    fewer than seven days. A partial week understates its own count, which makes
+    the step into it look like a steeper decline than it is: the final week of
+    the corpus would otherwise rank as the sharpest collapse in the whole cohort
+    for the highest-volume developers. Such weeks cannot participate in a run.
+    """
+    monday = week_start(*week)
+    return monday >= first and monday + timedelta(days=6) <= last
+
+
+def weekly_grid(
+    weeks: dict[tuple[int, int], int], first: date, last: date
+) -> list[tuple[date, int]]:
     """Expand to every Monday between the first and last observed week, filling gaps.
 
     A week with no commits has no row in the input, but it is a real zero rather
     than missing data, so it must occupy its slot in the series. Filling it is
     what lets a collapse run pass through a zero week.
+
+    Weeks not fully covered by the data are dropped rather than treated as zeros:
+    a partial week is an artifact of the collection window, not a decline.
     """
-    first = week_start(*min(weeks))
-    last = week_start(*max(weeks))
+    covered = {w: c for w, c in weeks.items() if fully_covered(w, first, last)}
+    if not covered:
+        return []
+    monday = week_start(*min(covered))
+    end = week_start(*max(covered))
     grid = []
-    monday = first
-    while monday <= last:
+    while monday <= end:
         key = monday.isocalendar()[:2]
-        grid.append((monday, weeks.get(key, 0)))
+        grid.append((monday, covered.get(key, 0)))
         monday += timedelta(days=7)
     return grid
 
@@ -136,19 +171,20 @@ def main() -> None:
     parser.add_argument("--developer", help="restrict to one developer")
     args = parser.parse_args()
 
-    weekly = load_weekly(args.commits)
+    weekly, first_day, last_day = load_weekly(args.commits)
     order = sorted(weekly, key=lambda d: -sum(weekly[d].values()))
     if args.developer:
         order = [d for d in order if d == args.developer]
 
     print(f"source: {args.commits.relative_to(REPO_ROOT)}")
     print(f"collapse = maximal run of consecutive weeks with strictly decreasing commits")
+    print(f"data covers {first_day}..{last_day}; partial ISO weeks at the edges are excluded")
 
     print("\n" + "=" * 78)
     print("(i) STEEPEST SLOPE  max((peak - floor) / weeks)")
     print("=" * 78)
     for dev in order:
-        grid = weekly_grid(weekly[dev])
+        grid = weekly_grid(weekly[dev], first_day, last_day)
         runs = [describe(grid, i, j) for i, j in find_runs([v for _, v in grid])]
         print(f"\n* {dev}  ({len(runs)} collapses)")
         report(sorted(runs, key=lambda r: -r.slope), args.top, "steepest:")
@@ -157,7 +193,7 @@ def main() -> None:
     print("(ii) LARGEST PEAK-VALLEY ELEVATION  max(peak - floor)")
     print("=" * 78)
     for dev in order:
-        grid = weekly_grid(weekly[dev])
+        grid = weekly_grid(weekly[dev], first_day, last_day)
         runs = [describe(grid, i, j) for i, j in find_runs([v for _, v in grid])]
         print(f"\n* {dev}  ({len(runs)} collapses)")
         report(sorted(runs, key=lambda r: (-r.drop, r.weeks)), args.top, "elevation:")
