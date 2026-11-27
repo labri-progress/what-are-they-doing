@@ -41,11 +41,11 @@ the interview sources on 2026-10-03. Anything not verified is marked as such.
   (paper.tex:82). The results text is weaker: it says "we assume" that the
   slowdown phase is a rest period, and the histogram is in UTC, so the local
   time zone is unknown (paper.tex:863, 867, 938).
-- The cohort maintains 7.2 repositories per week. The pre-agent baseline is
+- The cohort maintains 7.8 repositories per week. The pre-agent baseline is
   3.7 (paper.tex:90, 1253, 1285-1286). The median developer switches
   repositories four times per day. Dicklesworthstone reaches a median of
   168.5 switches per day and a maximum of 1,292 (paper.tex:90, 1277).
-  Activity stays concentrated: the median weekly Gini coefficient is 0.449
+  Activity stays concentrated: the median weekly Gini coefficient is 0.465
   (paper.tex:1267).
 - The typical commit is small and focused at every volume. The median commit
   changes 27 to 88 lines and touches one or two files. Between 76.4% and
