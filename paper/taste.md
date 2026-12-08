@@ -25,5 +25,6 @@ that taught it, in parentheses. Rules inferred from the author's own edits (not 
 
 ## Claims
 - An RQ answer box (rqanswer) gives sharp measured claims, then ends with a clear implication for research or practice. (RQ answer boxes, Q2.2)
+- Inferred: An answer box states the contrast with pre-agent practice in words rather than a raw percentage, and drops facts that do not carry the implication. (RQ1/RQ3 answer boxes, author edits)
 
 ## Voice
