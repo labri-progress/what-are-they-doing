@@ -12,6 +12,7 @@ that taught it, in parentheses. Rules inferred from the author's own edits (not 
 - Each topic (e.g. project size and growth) is discussed at a single location; other sections point to it instead of restating it. (RQ5 corpus paragraph vs Code Growth results)
 - Implications subsections: one idea per paragraph, each opened by a \textbf{...} header naming it. (Discussion, implications subsections)
 - Inferred: Results subtopics of an RQ are \subsubsection, not \paragraph. (RQ5 results, author turned paragraphs into subsubsections)
+- Inferred: Contributions are short and situate the study in time (agentic coding in early 2026) rather than listing every artifact. (contribution list, author edit)
 
 ## Method
 - Drop cliché SE metrics (e.g. cyclomatic complexity) that say nothing new about the studied phenomenon, even when they yield a result. (RQ5 quality metrics)
