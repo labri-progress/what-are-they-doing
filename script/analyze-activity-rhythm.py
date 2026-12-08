@@ -174,6 +174,11 @@ def longest_quiet_run(hourly: list[int], threshold: float = 1.0) -> int:
 
 
 def load_commits(path: str) -> dict[str, list[datetime]]:
+    # TODO: count each (developer, commit_sha) once, as load_local_hourly does. commits.csv
+    # lists 353 commits twice, once in a third-party fork (e.g. ruvnet/ruvector and
+    # subnirvake/vector-sh), so every measure but the rest phase counts 146,940 commits
+    # where the paper analyzes 146,587; load_repository_activity has the same issue.
+    # Recheck the paper's RQ1 figures after the change.
     per: dict[str, list[datetime]] = collections.defaultdict(list)
     with open(path, newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
