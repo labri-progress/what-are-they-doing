@@ -36,10 +36,12 @@ Five families of measures:
    support calling these trajectories burst-and-collapse; the tail ratio added to
    family 1 does, because it compares the peak month to the months after it.
 
-3. Daily rhythm (hourly, time-zone invariant): share of commits in the developer's own
-   densest 8-hour window and its offset, and the length of the longest run of hours
-   below a rate threshold, the numeric counterpart of the "slowdown phase" the paper
-   describes in prose. Baseline: Claes et al. (ICSE'18) measure a mean of 60% of
+3. Daily rhythm (hourly): share of commits in the developer's own densest 8-hour
+   window and its offset (time-zone invariant, UTC), and the length of the longest
+   run of hours below a rate threshold, the numeric counterpart of the "rest phase"
+   the paper describes. The rest phase is measured on the local clock, from the Git
+   author dates of data/temporal-spatial/local-hours.csv (script/collect-local-hours.py):
+   a developer whose UTC offset varies has a different hourly curve on each clock. Baseline: Claes et al. (ICSE'18) measure a mean of 60% of
    commits in a per-contributor densest 8-hour window, s.d. 12.0, min-max 31-91%,
    over 87 projects, re-anchoring windows per contributor for the same time-zone
    reason, which makes our densest-window share directly comparable.
@@ -74,6 +76,7 @@ Five families of measures:
 
 Usage:
     python script/analyze-activity-rhythm.py [--commits PATH] [--sessions PATH]
+        [--local-hours PATH]
 
 Only the Python standard library is used.
 """
@@ -143,15 +146,15 @@ def densest_window(hourly: list[int], width: int) -> tuple[float, int]:
 def longest_quiet_run(hourly: list[int], threshold: float = 1.0) -> int:
     """Longest circular run of consecutive hours below `threshold` x the mean rate.
 
-    This is the numeric counterpart of the slowdown phase the paper describes as
-    lasting five to eight hours. Runs are circular, so a rest phase that straddles
-    midnight is counted once. Run lengths are invariant to the clock offset, so the
-    measure survives the fact that our timestamps are UTC rather than local.
+    This is the numeric counterpart of the rest phase of the paper (RQ1). Runs are
+    circular, so a rest phase that straddles midnight is counted once. Run lengths
+    are invariant to a constant clock offset, but not to an offset that varies across
+    a developer's commits, so the paper's figure is computed on local hours.
 
     The result depends on the threshold, which is why `--quiet-threshold` exists and
-    why the cohort summary reports the measure at several thresholds: at 1.0 x mean
-    the cohort median is 9 h; at 0.75 x it is 8 h; at 0.5 x it is 6 h. The paper's
-    "five to eight hours" therefore corresponds to a stricter threshold than 1.0.
+    why the cohort summary reports the measure at several thresholds. On local hours,
+    at 1.0 x mean the cohort median is 9 h (range 8-13 h, the paper's figure); at
+    0.75 x it is 8 h.
     """
     total = sum(hourly)
     if total == 0:
@@ -178,7 +181,29 @@ def load_commits(path: str) -> dict[str, list[datetime]]:
     return per
 
 
-def summarize(dev: str, stamps: list[datetime], quiet_threshold: float = 1.0) -> dict:
+def load_local_hourly(path: str, commits_path: str) -> dict[str, list[int]]:
+    """Per developer, commits per local hour, each analyzed commit counted once.
+
+    Only commits of `commits_path` count, and a commit listed under two repositories
+    (a fork) counts once, as in the paper's analyzed dataset.
+    """
+    keep: set[tuple[str, str]] = set()
+    with open(commits_path, newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            keep.add((row["developer"], row["commit_sha"]))
+    hourly: dict[str, list[int]] = collections.defaultdict(lambda: [0] * 24)
+    seen: set[tuple[str, str]] = set()
+    with open(path, newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            key = (row["developer"], row["commit_sha"])
+            if key in keep and key not in seen:
+                seen.add(key)
+                hourly[row["developer"]][int(row["local_hour"])] += 1
+    return dict(hourly)
+
+
+def summarize(dev: str, stamps: list[datetime], quiet_threshold: float = 1.0,
+              local_hourly: list[int] | None = None) -> dict:
     months = collections.Counter(t.strftime("%Y-%m") for t in stamps)
     days = collections.Counter(t.date().isoformat() for t in stamps)
     hourly = [0] * 24
@@ -218,7 +243,8 @@ def summarize(dev: str, stamps: list[datetime], quiet_threshold: float = 1.0) ->
         "weekend_share": round(sum(weekday[i] for i in (5, 6)) / len(stamps), 3),
         "densest_8h_share": round(share8, 3),
         "densest_8h_start_hour_utc": start8,
-        "rest_phase_hours": longest_quiet_run(hourly, quiet_threshold),
+        "rest_phase_hours": longest_quiet_run(local_hourly or hourly, quiet_threshold),
+        "rest_phase_clock": "local" if local_hourly else "utc",
         "episodes_7d": episode_summary(daily, 7),
         "episodes_14d": episode_summary(daily, 14),
         "episodes_28d": episode_summary(daily, 28),
@@ -575,11 +601,16 @@ def main() -> None:
     parser.add_argument("--json", default=None, help="write the full result to this path")
     parser.add_argument("--quiet-threshold", type=float, default=1.0,
                         help="rest phase = longest run of hours below this multiple of the "
-                             "mean hourly rate (default 1.0; 0.5 reproduces a 6 h median)")
+                             "mean hourly rate (default 1.0)")
+    parser.add_argument("--local-hours", default="data/temporal-spatial/local-hours.csv",
+                        help="local commit hours from script/collect-local-hours.py, for the "
+                             "rest phase; an empty value falls back to UTC hours")
     args = parser.parse_args()
 
     per = load_commits(args.commits)
-    results = {dev: summarize(dev, stamps, args.quiet_threshold) for dev, stamps in per.items()}
+    local = load_local_hourly(args.local_hours, args.commits) if args.local_hours else {}
+    results = {dev: summarize(dev, stamps, args.quiet_threshold, local.get(dev))
+               for dev, stamps in per.items()}
 
     activity = load_repository_activity(args.commits)
     sessions = load_sessions(args.sessions) if args.sessions else {}
@@ -726,11 +757,13 @@ def main() -> None:
           f"{repo_windows['size_vs_share_correlation']}")
 
     print()
-    print("rest phase at several thresholds (cohort median / range)")
+    clock = "local" if local else "UTC"
+    print(f"rest phase at several thresholds, {clock} hours (cohort median / range)")
     hourly = {dev: [0] * 24 for dev in per}
     for dev, stamps in per.items():
         for t in stamps:
             hourly[dev][t.hour] += 1
+    hourly.update(local)
     for threshold in (1.25, 1.0, 0.75, 0.5):
         values = sorted(longest_quiet_run(hourly[dev], threshold) for dev in per)
         print(f"  < {threshold:>4.2f} x mean rate: median={values[len(values) // 2]:>2} h"
