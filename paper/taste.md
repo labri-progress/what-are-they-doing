@@ -22,6 +22,7 @@ that taught it, in parentheses. Rules inferred from the author's own edits (not 
 - End a non-significant result on a positive recommendation (what to watch), not on a 'remains a hypothesis, would need more data' disclaimer. (RQ5 duplication paragraph)
 - Remove text that names no concrete metric or number, and any figure that only repeats a table. (RQ5 slope-distribution paragraph and figure)
 - A growth figure always carries its time unit; prefer a rate (doubling every 33 days) over a bare ratio (x7.3). (RQ5 growth summary)
+- Leave llmism's 'rather than', colon-clause and hedge-stacking flags as they are; fix only one-word swaps (in order to, genuine, robust). (push-to-arxiv llmism warnings, Q1.2)
 
 ## Claims
 - An RQ answer box (rqanswer) gives sharp measured claims, then ends with a clear implication for research or practice. (RQ answer boxes, Q2.2)
