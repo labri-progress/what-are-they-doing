@@ -24,5 +24,6 @@ that taught it, in parentheses. Rules inferred from the author's own edits (not 
 - A growth figure always carries its time unit; prefer a rate (doubling every 33 days) over a bare ratio (x7.3). (RQ5 growth summary)
 
 ## Claims
+- An RQ answer box (rqanswer) gives sharp measured claims, then ends with a clear implication for research or practice. (RQ answer boxes, Q2.2)
 
 ## Voice
