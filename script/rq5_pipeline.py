@@ -43,9 +43,14 @@ ENDPOINT_SNAPS = 3           # growth endpoints: median of first/last N valid sn
 X_CAP = 30.0                 # growth figure: clip ratios at x30
 
 # (column, paper label, per_kloc) -- the 4 metrics of tab:quality-slopes
+# code_smells_corrected = code_smells + deduped clippy additions on OK days,
+# empty elsewhere (build_metrics_csv.py --clippy-dir merge; missing_clippy.md).
+# Masked days drop out of this arm via slope_records()'s dropna; the other
+# three metrics keep all snapshots. sqale_index stays uncorrected (tech debt
+# is not recomputable without per-rule remediation effort) -- paper caveat.
 METRIC_SPECS = [
     ("sqale_index", "Tech debt/kLoC", True),
-    ("code_smells", "Code smells/kLoC", True),
+    ("code_smells_corrected", "Code smells/kLoC (corrected)", True),
     ("cognitive_complexity", "Cognitive/kLoC", True),
     ("duplicated_lines_density", "Duplication %", False),
 ]
@@ -180,6 +185,8 @@ def slope_records(data):
         df = d.copy()
         df["log2_added"] = np.log2(df["git_churn_lines_added"].clip(lower=1))
         for col, label, per_kloc in METRIC_SPECS:
+            if col not in df.columns:
+                continue  # e.g. code_smells_corrected on a pre-clippy CSV
             sub = df.dropna(subset=[col])
             sub = sub[sub["ncloc"] > 0]
             if sub.empty:
@@ -349,6 +356,13 @@ def main():
     snap, data, before = load_and_filter(args.csv)
     n_snaps = sum(len(d) for d in data.values())
     log(f"input {args.csv}: {len(snap)} rows, {snap['project'].nunique()} projects, {len(snap.columns)} cols")
+    if "code_smells_corrected" in snap.columns:
+        cc = snap["code_smells_corrected"]
+        log(f"clippy correction: code_smells_corrected non-null on {cc.notna().sum()} "
+            f"of {len(snap)} snapshots; masked days drop out of the smells arm")
+    else:
+        log("WARNING: code_smells_corrected missing -- CSV predates the clippy "
+            "merge; smells arm will be empty")
     log(f"corpus filter: kept {len(data)} of {before} projects ({n_snaps} snapshots)  [paper: 55 projects, 2301 snapshots]")
     pd.Series(sorted(data), name="project").to_csv(out / "corpus_projects.csv", index=False)
 
