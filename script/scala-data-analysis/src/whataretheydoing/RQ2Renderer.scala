@@ -878,12 +878,15 @@ object RQ2Renderer {
             )
 
             val svgPath = GlobalPaths.outputPath.resolve("agents-by-commit-type").resolve("per-developer").resolve(s"$developer-colored-table.svg")
+            // The paper figure places the nine tables in one big figure with subcaptions
+            // and shares one legend across panels, so no per-panel title, subtitle,
+            // or legend here.
             val svg = renderColoredTable(
-              s"Agent Use by Task — @$developer",
-              s"Colored by deviation from mean",
-              tableData,
-              columnStats,
-              thresholdSigma = 0.25
+              title = "",
+              tableData = tableData,
+              columnStats = columnStats,
+              thresholdSigma = 0.25,
+              showLegend = false
             )
             writeSvgAndConvertToPdf(svgPath, svg)
             println(s"Wrote colored table SVG for $developer to $svgPath")
@@ -901,6 +904,10 @@ object RQ2Renderer {
 
   @main def makeAgentsByCommitTypeColoredTables(): Unit = {
     makeAgentsByCommitTypeColoredTableSyncs().foreach(_.run(using ()))
+    // One shared legend for the whole paper figure instead of one per panel.
+    val legendPath = GlobalPaths.outputPath.resolve("agents-by-commit-type").resolve("colored-table-legend.svg")
+    writeSvg(legendPath, renderColoredTableLegend())
+    println(s"Wrote shared colored-table legend to $legendPath")
   }
 
   @main def makeHarnessWeightedFrequencySvg(): Unit = {
@@ -924,27 +931,25 @@ object RQ2Renderer {
 
     if points.nonEmpty then
       val svgPath = GlobalPaths.outputPath.resolve("harness-frequency").resolve("harness-weighted-frequency.svg")
+      // Harness names are long enough that a vertical layout has to rotate them and
+      // still runs out of width, so the bars are drawn horizontally and the labels
+      // get their own unrotated row each.
       writeSvgAndConvertToPdf(
         svgPath,
-        renderStackedTimeSeriesSvg(
+        renderHorizontalStackedTimeSeriesSvg(
           title = "",
           points = points,
           stackOrder = agentColorOrder,
           colors = agentColors,
-          topLabel = "Mean developer share (%)",
-          lineSeries = Vector.empty,
-          yAxisLabel = "Mean developer share (%)",
-          xAxisLabel = "Agent Harness",
+          yAxisLabel = "Agent Harness",
+          xAxisLabel = "Mean developer share (%)",
           showLegend = false,
-          height = 420,
-          bottomMargin = 190,
+          leftMargin = 190.0,
+          bottomMargin = 80.0,
+          rowHeight = 30.0,
           logScale = true,
           valueScale = 0.01,
-          logMinExponent = Some(-1),
-          // The title is as long as the plot is tall, so a small downward nudge
-          // keeps it off the canvas edge without visibly off-centering it.
-          yAxisTitleShift = 12.0,
-          xAxisTitleGap = 12.0
+          logMinExponent = Some(-1)
         )
       )
       println(s"Wrote harness-weighted-frequency SVG to $svgPath")

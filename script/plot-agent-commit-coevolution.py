@@ -358,7 +358,6 @@ def plot(
     total_commits = [item.total_commits for item in stats]
     commit_records = [item.commit_records for item in stats]
     agent_records = [item.agent_commit_records for item in stats]
-    agent_shares = [item.agent_share for item in stats]
 
     # Correlate against retrieved commit records so that volume and share share one
     # basis; `total_commits` counts GitHub's reported total, which is capped per day.
@@ -366,23 +365,14 @@ def plot(
         [float(value) for value in commit_records],
         [float(value) for value in agent_records],
     )
-    share_r = pearson(
-        [float(value) for value in commit_records],
-        [float(value) for value in agent_shares],
-    )
-
     xs = list(range(len(stats)))
     fig, ax_main = plt.subplots(figsize=(15, 6.5))
 
     bar_color = "#264653"
     line_color = "#d62828"
-    # Lightness-separated from the red line and light enough to stand out
-    # against the dark slate bars.
-    share_color = "#ffa62b"
 
     # Total commits and agent-signaled records are both plain commit counts on
-    # the same scale, so they share the left axis. The agent share is a
-    # percentage and therefore gets its own right axis.
+    # the same scale, so they share the left axis.
     ax_main.bar(xs, total_commits, color=bar_color, alpha=0.85, label="total commits")
     ax_main.plot(
         xs,
@@ -403,33 +393,8 @@ def plot(
     ax_main.set_xticklabels(labels, rotation=45, ha="right", fontsize=14)
     ax_main.tick_params(axis="y", labelsize=14)
 
-    ax_share = ax_main.twinx()
-    ax_share.plot(
-        xs,
-        agent_shares,
-        color=share_color,
-        marker="s",
-        markersize=4,
-        linewidth=1.8,
-        linestyle="--",
-        label=(
-            "agent share of commit records"
-            if math.isnan(share_r)
-            else f"agent share of commit records (r = {share_r:.2f})"
-        ),
-    )
-    ax_share.set_ylabel("Agent share of commit records (%)", fontsize=16)
-    ax_share.set_ylim(bottom=0)
-    ax_share.tick_params(axis="y", labelsize=14)
-
     handles = ax_main.get_legend_handles_labels()
-    share_handles = ax_share.get_legend_handles_labels()
-    ax_main.legend(
-        handles[0] + share_handles[0],
-        handles[1] + share_handles[1],
-        loc="upper left",
-        fontsize=14,
-    )
+    ax_main.legend(handles[0], handles[1], loc="upper left", fontsize=14)
 
     fig.tight_layout()
     output_path.parent.mkdir(parents=True, exist_ok=True)

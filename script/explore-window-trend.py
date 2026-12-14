@@ -554,20 +554,32 @@ def main() -> None:
                               label="top 3 collapses"))
     fig.legend(handles=handles, loc="lower center", ncol=7, fontsize=10.0,
                frameon=False, bbox_to_anchor=(0.5, 0.005))
-    fig.supxlabel("Calendar week", fontsize=11.5, color="#212529", y=0.048)
-    fig.suptitle(
-        "Weekly commits by detected harness, with a light blue Theil-Sen trend "
-        "line per developer across his own active span, and a violet segment "
-        "from the peak to the valley of each developer's three largest "
-        "collapses\n(shared 2025-09-01 to 2026-04-20 week axis, per-panel y "
-        "scale)",
-        fontsize=11.5, color="#111827", fontweight="bold",
+    # The legend wraps to three rows and fills the very bottom of the canvas,
+    # so the axis label has to sit clearly above it.
+    fig.supxlabel("Calendar week", fontsize=11.5, color="#212529", y=0.075)
+    # The title is set as separate lines instead of one long string: a single
+    # unwrapped line is wider than the canvas and gets clipped at both edges.
+    fig.text(
+        0.5, 0.988,
+        "Weekly commits by detected harness, with a light blue Theil-Sen\n"
+        "trend line per developer across his own active span, and a violet\n"
+        "segment from the peak to the valley of each developer's three\n"
+        "largest collapses",
+        ha="center", va="top", multialignment="center",
+        fontsize=11.0, color="#111827", fontweight="bold", linespacing=1.25,
     )
-    fig.tight_layout(rect=(0, 0.065, 1, 0.95), w_pad=0.9)
-    out = OUT_DIR / "window-trend-grid.svg"
-    fig.savefig(out, format="svg")
+    fig.text(
+        0.5, 0.918,
+        "(shared 2025-09-01 to 2026-04-20 week axis, per-panel y scale)",
+        ha="center", va="top",
+        fontsize=10.0, color="#111827",
+    )
+    fig.tight_layout(rect=(0, 0.098, 1, 0.895), w_pad=0.9)
+    for suffix, kwargs in (("svg", {"format": "svg"}), ("png", {"dpi": 200})):
+        out = OUT_DIR / f"window-trend-grid.{suffix}"
+        fig.savefig(out, **kwargs)
+        print(f"wrote {out.relative_to(REPO_ROOT)}")
     plt.close(fig)
-    print(f"wrote {out.relative_to(REPO_ROOT)}")
 
     print(f"\n{'developer':19s} {'wks':>3s} "
           f"{'Theil-Sen':>10s} {'95% interval (residual block bootstrap)':>38s}"
