@@ -58,7 +58,8 @@ projects with the clippy correction merged in, and writes everything RQ4 reports
 
 The run is `cd script && python rq5_pipeline.py --csv ../data/code-quality/metrics_snapshots.csv --outdir out`,
 and its committed outputs match that invocation. The table fragments are pasted into `paper.tex`, not
-`\input`, as for RQ3.
+`\input`, as for RQ3. Likewise no step copies the figure: `paper/figures/growth_accounting.pdf` is a
+hand-made copy of `script/out/figures/growth_accounting.pdf`, so a rerun has to be copied over.
 
 `script/berciu_baseline_comparison.py` produces the comparison with Berciu et al. in the Discussion.
 It is the one Stage B script that needs the network: it downloads three files of their published
@@ -128,11 +129,6 @@ into a clean directory, followed by four edits:
 
 Blocking, must be fixed before submission:
 
-- **Fig. 10 is not the pipeline's output.** `paper/figures/growth_accounting.pdf` predates
-  `rq5_pipeline.py` and was made by the notebook chain the pipeline replaces. It shows the same
-  values as `script/out/figures/growth_accounting.pdf`, but with different styling and
-  dimensions. Either copy the pipeline's figure into `paper/figures/` and recheck the page, or
-  state in the package README that the shipped figure comes from the older chain.
 - **No `LICENSE` file.** `README.md` says MIT; no file says MIT.
 - **No `CITATION.cff` and no DOI.** Both replication URLs in the paper point at the GitHub repository
   only. `paper/review-checklist.md` item B3 records this.

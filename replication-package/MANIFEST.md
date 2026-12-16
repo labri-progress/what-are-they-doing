@@ -193,9 +193,9 @@ Toolchain: `scala-cli`, JDK 26, and `rsvg-convert` for the SVG-to-PDF step in `a
 | `script/out/` | 15 | 0.22 MB | The committed outputs of that run: three table fragments as `.tex` and `.csv`, the corpus and per-project CSVs, the growth figure as PDF and PNG, and `summary.txt`, which prints each headline number next to the paper's value. The `.tex` fragments are pasted into `paper.tex`, not `\input` |
 | `script/berciu_baseline_comparison.py` | 1 | 6 KB | The comparison with Berciu et al. in the Discussion. **Needs the network**: on first run it downloads three files from figshare article 26999296 into `script/data/berciu2026/`, which is gitignored. Also needs `openpyxl` |
 
-`paper/figures/growth_accounting.pdf` is not `script/out/figures/growth_accounting.pdf`. It predates
-the pipeline and comes from the notebook chain the pipeline replaced. Both show the same values,
-with different styling and dimensions. See the gaps in `README.md`.
+`paper/figures/growth_accounting.pdf` is a hand-made copy of `script/out/figures/growth_accounting.pdf`:
+the pipeline writes only to `script/out/`, so after a rerun the figure has to be copied into
+`paper/figures/`.
 
 Stage B total: 24 root scripts (325 KB) plus 2.4, 2.5, and `script/out/`.
 
