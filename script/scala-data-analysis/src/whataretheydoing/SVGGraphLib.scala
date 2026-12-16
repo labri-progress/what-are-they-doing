@@ -56,7 +56,25 @@ object SVGGraphLib {
       stroke: String,
       dashArray: String,
       markerFill: String,
-      values: Vector[Int]
+      values: Vector[Int],
+      strokeWidth: Double = 3.0,
+      marker: String = "diamond"
+  )
+
+  /**
+   * A straight segment drawn over a stacked time series, such as a fitted trend
+   * or a peak-to-valley drop. `x` is in week-slot units, where slot `i` is centred
+   * on bar `i`, so fractional values reach the slot edges; `y` is in data units.
+   * The part below zero is clipped, since a commit count cannot be negative.
+   */
+  case class OverlaySegment(
+      x1: Double,
+      y1: Double,
+      x2: Double,
+      y2: Double,
+      stroke: String,
+      strokeWidth: Double,
+      endMarkers: Boolean = false
   )
 
   case class BoxPlotStats(
@@ -256,11 +274,12 @@ object SVGGraphLib {
       lines: Vector[LineSeries],
       log10: Boolean = false,
       valueScale: Double = 1.0,
-      logMinExponent: Option[Int] = None
+      logMinExponent: Option[Int] = None,
+      extraMax: Double = 0.0
   ): ChartScale = {
     val maxStack = points.map(_.values.values.sum).maxOption.getOrElse(0)
     val maxLine  = lines.flatMap(_.values).maxOption.getOrElse(0)
-    val yMaxRaw  = math.max(maxStack, maxLine)
+    val yMaxRaw  = math.max(math.max(maxStack, maxLine), math.ceil(extraMax).toInt)
     if log10 then
       def exponentOf(value: Double, roundUp: Boolean): Int =
         val raw = math.log10(value)
@@ -585,6 +604,33 @@ object SVGGraphLib {
     polylines + "\n" + markers
   }
 
+  private def renderOverlaySegment(
+      layout: ChartLayout,
+      scale: ChartScale,
+      pointCount: Int,
+      segment: OverlaySegment
+  ): String = {
+    import segment.*
+    // Clip the part below zero: a declining trend runs into the axis rather
+    // than below it.
+    if y1 < 0 && y2 < 0 then ""
+    else
+      def zeroCrossing = x1 + (x2 - x1) * (0 - y1) / (y2 - y1)
+      val (ax, ay) = if y1 < 0 then (zeroCrossing, 0.0) else (x1, y1)
+      val (bx, by) = if y2 < 0 then (zeroCrossing, 0.0) else (x2, y2)
+      val slot = slotWidth(layout, pointCount)
+      def px(x: Double): Double = layout.plotX + slot * (x + 0.5)
+      val line =
+        s"<line x1='${fmt(px(ax))}' y1='${fmt(yForValue(layout, scale, ay))}' x2='${fmt(px(bx))}' y2='${fmt(yForValue(layout, scale, by))}' stroke='$stroke' stroke-width='${fmt(strokeWidth)}' stroke-linecap='round' />"
+      val markers =
+        if !endMarkers then ""
+        else
+          Vector((ax, ay), (bx, by)).map { (x, y) =>
+            s"<circle cx='${fmt(px(x))}' cy='${fmt(yForValue(layout, scale, y))}' r='${fmt(strokeWidth * 0.7)}' fill='$stroke' />"
+          }.mkString
+      line + markers
+  }
+
   def renderLegend(
       layout: ChartLayout,
       activeKeys: Vector[String],
@@ -872,7 +918,8 @@ $footer
       logScale: Boolean = false,
       valueScale: Double = 1.0,
       logMinExponent: Option[Int] = None,
-      xAxisTitleGap: Double = 0.0
+      xAxisTitleGap: Double = 0.0,
+      overlays: Vector[OverlaySegment] = Vector.empty
   ): String = {
     val activeStacks = activeStackKeys(points, stackOrder)
     val activeLines  = activeLineSeries(lineSeries)
@@ -887,13 +934,15 @@ $footer
       bottom = bottomMargin,
       legendWidth = legendW
     )
-    val scale = computeScale(points, activeLines, logScale, valueScale, logMinExponent)
+    val overlayMax = overlays.flatMap(o => Vector(o.y1, o.y2)).maxOption.getOrElse(0.0)
+    val scale = computeScale(points, activeLines, logScale, valueScale, logMinExponent, overlayMax)
 
     val bars = points.zipWithIndex.map { case (point, index) =>
       renderStackedBar(layout, scale, points.size, index, point, activeStacks, colors)
     }.mkString("\n")
 
-    val lines = activeLines.map(renderLineSeries(layout, scale, points, _, leadingGapPoints)).mkString("\n")
+    val lines = activeLines.map(renderLineSeries(layout, scale, points, _, leadingGapPoints)).mkString("\n") +
+      "\n" + overlays.map(renderOverlaySegment(layout, scale, points.size, _)).mkString("\n")
 
     val (weekAxis, axisContentBottom) = renderWeekAxis(layout, points, labelFontSize)
     // Place the x-axis title just below the deepest week-axis row instead of
@@ -1216,8 +1265,18 @@ ${renderLegend(layout, activeStackKeys(Vector(dummyPoint), stackOrder), colors, 
         s"<rect x='${fmt(x)}' y='${fmt(cy - swatchH / 2)}' width='${fmt(swatchW)}' height='${fmt(swatchH)}' fill='url(#legendHatch)' stroke='#adb5bd' stroke-width='0.8' />"
       case LineEntry(line) =>
         val markerR = symbolSize * 0.18
-        s"<line x1='${fmt(x)}' y1='${fmt(cy)}' x2='${fmt(x + symbolEnd)}' y2='${fmt(cy)}' stroke='${line.stroke}' stroke-width='3' stroke-dasharray='${line.dashArray}' />" +
-          s"<rect x='${fmt(x + symbolEnd / 2 - markerR)}' y='${fmt(cy - markerR)}' width='${fmt(markerR * 2)}' height='${fmt(markerR * 2)}' fill='${line.markerFill}' transform='rotate(45 ${fmt(x + symbolEnd / 2)} ${fmt(cy)})' />"
+        val stroke =
+          s"<line x1='${fmt(x)}' y1='${fmt(cy)}' x2='${fmt(x + symbolEnd)}' y2='${fmt(cy)}' stroke='${line.stroke}' stroke-width='${fmt(line.strokeWidth)}' stroke-dasharray='${line.dashArray}' />"
+        line.marker match
+          case "none" => stroke
+          case "ends" =>
+            val r = line.strokeWidth * 0.7
+            stroke + Vector(x, x + symbolEnd).map { ex =>
+              s"<circle cx='${fmt(ex)}' cy='${fmt(cy)}' r='${fmt(r)}' fill='${line.markerFill}' />"
+            }.mkString
+          case _ =>
+            stroke +
+              s"<rect x='${fmt(x + symbolEnd / 2 - markerR)}' y='${fmt(cy - markerR)}' width='${fmt(markerR * 2)}' height='${fmt(markerR * 2)}' fill='${line.markerFill}' transform='rotate(45 ${fmt(x + symbolEnd / 2)} ${fmt(cy)})' />"
 
     val items = rows.zipWithIndex.map { case (row, rowIndex) =>
       val cy = padding + entryHeight * (rowIndex + 0.5)
@@ -1401,41 +1460,118 @@ $legendSvg
     ()
   }
 
-  /** Standalone legend for the colored deviation tables, for a shared figure
-    * caption legend rendered once instead of repeating it in every panel. */
-  def renderColoredTableLegend(): String = {
-    val cell = 22.0
-    val pad = 10.0
-    val labelFontSize = 14
-    val items = Vector(
-      ("rgba(231, 111, 81, 0.9)", "+3σ"),
-      ("rgba(231, 111, 81, 0.5)", "+1σ"),
-      ("rgba(231, 111, 81, 0.2)", "+0.25σ"),
-      ("#ffffff", "0σ"),
-      ("rgba(43, 93, 138, 0.2)", "-0.25σ"),
-      ("rgba(43, 93, 138, 0.5)", "-1σ"),
-      ("rgba(43, 93, 138, 0.9)", "-3σ")
-    )
-    // Measure roughly: 10 px per character is a safe upper bound for the label width.
-    val labelWidths = items.map { case (_, label) => label.length * labelFontSize * 0.55 }
-    val totalWidth = items.map { case (_, label) => cell + 6 + label.length * labelFontSize * 0.55 + pad }.sum
-    val height = cell + 2 * pad
+  /** Deviation bins of the colored tables, as |sigma| lower bound, upper bound
+    * and fill opacity. Shared by the cells and their legend so the two cannot
+    * drift apart. Anything below the first bound is left white. Four steps per
+    * side, spaced far enough apart in opacity to tell them apart in print. */
+  private val deviationBins: Vector[(Double, Double, Double)] = Vector(
+    (0.25, 0.5, 0.22),
+    (0.5, 1.0, 0.45),
+    (1.0, 2.0, 0.68),
+    (2.0, Double.PositiveInfinity, 0.92)
+  )
 
-    var x = pad
-    val entries = items.zip(labelWidths).map { case ((color, label), labelWidth) =>
-      val rectX = x
-      x += cell + 6
-      val textX = x
-      x += labelWidth + pad
-      val borderColor = if color == "#ffffff" then "#6c757d" else color
-      s"""<rect x='${fmt(rectX)}' y='${fmt(pad)}' width='${fmt(cell)}' height='${fmt(cell)}' fill='$color' stroke='$borderColor' stroke-width='1'/>
-<text x='${fmt(textX)}' y='${fmt(pad + cell - 6)}' font-size='$labelFontSize' fill='#495057'>${svgEscape(label)}</text>"""
+  private def deviationFill(above: Boolean, opacity: Double): String =
+    if above then s"rgba(231, 111, 81, $opacity)" else s"rgba(43, 93, 138, $opacity)"
+
+  /** Small corner tab marking a coloured cell's direction: top-right above the
+    * baseline, bottom-right below it. The orange and blue steps are close in
+    * lightness, so in greyscale the tab's position carries the direction. Its
+    * outer corner is cut to follow the cell's rounded corner. */
+  private def directionTab(x: Double, y: Double, w: Double, h: Double, above: Boolean, size: Double): String = {
+    val right = x + w
+    val cut   = 0.55
+    val color = if above then "#a33a22" else "#173a5c"
+    val points =
+      if above then Vector((right - size, y), (right - cut, y), (right, y + cut), (right, y + size))
+      else
+        val bottom = y + h
+        Vector((right - size, bottom), (right - cut, bottom), (right, bottom - cut), (right, bottom - size))
+    s"<polygon points='${points.map((px, py) => s"${fmt(px)},${fmt(py)}").mkString(" ")}' fill='$color'/>"
+  }
+
+  /** Text colour for a cell fill: near-black, or white where the fill is dark
+    * enough that white has the higher contrast (WCAG relative luminance, the
+    * fill blended over the white page). */
+  private val rgbaPattern = """rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)""".r
+
+  private def textColorOn(fill: String, dark: String = "#212529"): String = {
+    val rgba = rgbaPattern
+    def channel(c: Double): Double =
+      val v = c / 255.0
+      if v <= 0.03928 then v / 12.92 else math.pow((v + 0.055) / 1.055, 2.4)
+    def luminance(r: Double, g: Double, b: Double): Double =
+      0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    def hex(h: String): (Double, Double, Double) =
+      val v = Integer.parseInt(h.stripPrefix("#"), 16)
+      (((v >> 16) & 0xff).toDouble, ((v >> 8) & 0xff).toDouble, (v & 0xff).toDouble)
+    val bg = fill match
+      case rgba(r, g, b, a) =>
+        val alpha = a.nn.toDouble
+        def blend(c: String | Null) = c.nn.toDouble * alpha + 255 * (1 - alpha)
+        luminance(blend(r), blend(g), blend(b))
+      case h if h.startsWith("#") => luminance.tupled(hex(h))
+      case _ => 1.0
+    val darkL         = luminance.tupled(hex(dark))
+    val contrastWhite = 1.05 / (bg + 0.05)
+    val contrastDark  = (bg + 0.05) / (darkL + 0.05)
+    if contrastWhite > contrastDark then "#dee2e6" else dark
+  }
+
+  /** Single-row legend for the colored deviation tables, drawn below the grid
+    * inside the same figure. Returns the SVG elements and their height. Units are points at the paper's text width, like the
+    * grid, so its type prints at the grid's size. It runs as a diverging scale:
+    * the blue steps below the baseline from the strongest inward, the white
+    * band around it, then the orange steps above it outward. Swatches are small
+    * copies of the table cells. */
+  private def coloredTableLegend(): (String, Double) = {
+    val totalWidth = 338.8
+    val font       = 6.0
+    val swatchW    = 7.0
+    val swatchH    = 4.5
+    val swatchGap  = 1.6
+    val height     = 9.0
+    val cy         = height / 2
+
+    def num(v: Double): String =
+      if v == math.rint(v) then v.toInt.toString else v.toString
+    def rangeLabel(lo: Double, hi: Double): String =
+      s"> ${num(lo)}"
+    def width(text: String): Double = text.map(advanceOf).sum * font
+
+    // Ranges are bare numbers; the unit sits once in the side labels, which
+    // leaves room for the full "below/above baseline" on a single row.
+    // (fill, label, outlined) in scale order.
+    // (fill, label, outlined, direction tab) in scale order.
+    val below = deviationBins.reverse.map((lo, hi, o) => (deviationFill(false, o), rangeLabel(lo, hi), false, Some(false)))
+    val above = deviationBins.map((lo, hi, o) => (deviationFill(true, o), rangeLabel(lo, hi), false, Some(true)))
+    val white = ("#ffffff", s"±${num(deviationBins.head._1)}", true, None)
+    val entries = (below :+ white) ++ above
+
+    val leftLabel  = "σ below baseline"
+    val rightLabel = "σ above baseline"
+    val sideGap    = 6.0
+    val entryWidths = entries.map((_, label, _, _) => swatchW + swatchGap + width(label))
+    val inner       = totalWidth - width(leftLabel) - width(rightLabel) - 2 * sideGap
+    val spacing     = (inner - entryWidths.sum) / (entries.size - 1)
+    val entryX      = entryWidths.scanLeft(width(leftLabel) + sideGap)((x, w) => x + w + spacing)
+
+    def text(x: Double, label: String, anchor: String = "start", style: String = ""): String =
+      s"<text x='${fmt(x)}' y='${fmt(cy + font * 0.35)}' text-anchor='$anchor' font-size='${fmt(font)}'$style fill='#212529'>${svgEscape(label)}</text>"
+
+    val items = entries.zipWithIndex.map { case ((fill, label, outlined, direction), i) =>
+      val x      = entryX(i)
+      val stroke = if outlined then " stroke='#adb5bd' stroke-width='0.4'" else ""
+      val tab    = direction.map(directionTab(x, cy - swatchH / 2, swatchW, swatchH, _, 2.0)).getOrElse("")
+      s"<rect x='${fmt(x)}' y='${fmt(cy - swatchH / 2)}' width='${fmt(swatchW)}' height='${fmt(swatchH)}' fill='$fill'$stroke rx='0.8' ry='0.8'/>" +
+        tab + text(x + swatchW + swatchGap, label)
     }.mkString("\n")
 
-    s"""<svg xmlns='http://www.w3.org/2000/svg' width='${fmt(totalWidth)}' height='${fmt(height)}' viewBox='0 0 ${fmt(totalWidth)} ${fmt(height)}'>
-${renderBackground()}
-$entries
-</svg>"""
+    val italic = " font-style='italic'"
+    val body = s"""${text(0, leftLabel, style = italic)}
+$items
+${text(totalWidth, rightLabel, anchor = "end", style = italic)}"""
+    (body, height)
   }
 
   def renderPercentageStackedWithCountLineSvgLog(
@@ -1456,7 +1592,7 @@ $entries
       height = 560,
       left = autoLeftMargin,
       right = rightAxisW + legendW + 40,
-      top = 44,
+      top = if title.isEmpty then 30 else 44,  // room for the top right-axis label, centred on the plot edge
       bottom = 140,
       legendWidth = legendW
     )
@@ -1533,8 +1669,15 @@ $entries
         lxOverride = Some(layout.plotX + layout.plotWidth + rightAxisW + 16))
     else ""
 
-    s"""<svg xmlns='http://www.w3.org/2000/svg' width='${layout.width}' height='${layout.height}' viewBox='0 0 ${layout.width} ${layout.height}'>
+    // The legend makes the right margin much wider than the left one. Padding
+    // the left by the difference puts the plot itself in the middle of the
+    // canvas, so it lines up with the page centre and the legend hangs off to
+    // the side.
+    val centerShift = math.max(0.0, layout.right - layout.left)
+    val canvasWidth = layout.width + centerShift
+    s"""<svg xmlns='http://www.w3.org/2000/svg' width='${fmt(canvasWidth)}' height='${layout.height}' viewBox='0 0 ${fmt(canvasWidth)} ${layout.height}'>
 ${renderBackground()}
+<g transform='translate(${fmt(centerShift)} 0)'>
 $leftAxis
 $rightAxis
 ${renderTitles(layout, title, "Agent share (%)", xAxisLabel)}
@@ -1543,6 +1686,7 @@ $bars
 $countLine
 ${renderBarLabels(layout, points)}
 $legendSvg
+</g>
 </svg>
 """
   }
@@ -1689,6 +1833,148 @@ $rowLines
 $rowLabels
 $dataCells
 $legendText
+</svg>
+"""
+  }
+
+  /** One developer's panel in {@link renderColoredTableGrid}. `values` holds
+    * one row per commit type followed by the all-commits row, one column per
+    * harness; `columnStats` is the (baseline, stdDev) pair per harness. */
+  case class ColoredTablePanel(
+      title: String,
+      values: Vector[Vector[Double]],
+      columnStats: Vector[(Double, Double)]
+  )
+
+  private def deviationColor(value: Double, mean: Double, stdDev: Double, thresholdSigma: Double): String =
+    if stdDev == 0 then "#ffffff"
+    else
+      val sigma    = (value - mean) / stdDev
+      val absSigma = math.abs(sigma)
+      if absSigma < thresholdSigma then "#ffffff"
+      else
+        val opacity = deviationBins.find((_, hi, _) => absSigma < hi).map(_._3).getOrElse(deviationBins.last._3)
+        deviationFill(sigma > 0, opacity)
+
+  /** Small multiples of colored deviation tables sharing one column set.
+    * Harness names are printed once above the top panel row and commit types
+    * once left of the first panel column, so every panel has the same size and
+    * columns line up across panels. A harness a developer never used is kept
+    * as an uncolored column so the zeros stay visible.
+    *
+    * Units are points and the SVG is sized to the paper's text width, so the
+    * font sizes below are the sizes printed in the paper. */
+  def renderColoredTableGrid(
+      panels: Vector[ColoredTablePanel],
+      columns: Vector[String],
+      rowLabels: Vector[String],
+      across: Int = 3,
+      thresholdSigma: Double = 0.25
+  ): String = {
+    val totalWidth   = 338.8
+    val labelGutter  = 41.0
+    val gapX         = 6.0
+    val gapY         = 4.0
+    val titleHeight  = 9.0
+    val cellHeight   = 6.6
+    val cellFont     = 4.6
+    val labelFont    = 6.0
+    val titleFont    = 7.0
+    // Commit types are identifiers, so they are set in monospace. Set as a
+    // style rather than a font-family attribute: withFontFamily skips the root
+    // font whenever the document already carries such an attribute.
+    val monoStyle    = " style='font-family: \"DejaVu Sans Mono\", Menlo, Consolas, monospace; letter-spacing: -0.4px'"
+
+    // Harness headers are set at 45 degrees: a vertical header is as tall as its
+    // longest label, a tilted one only ~0.7 of that.
+    val headerAngle  = 45.0
+    val headerSin    = math.sin(math.toRadians(headerAngle))
+    val headerCos    = math.cos(math.toRadians(headerAngle))
+    def headerWidth(column: String): Double =
+      harnessDisplayName(column).map(advanceOf).sum * labelFont
+    val headerHeight = columns.map(headerWidth).maxOption.getOrElse(0.0) * headerSin + labelFont + 2
+
+    val numCols    = columns.size
+    val numRows    = rowLabels.size
+    // The last column's tilted header leans past the right edge of the last
+    // panel, so the panels give up that much width.
+    val rightOverhang = columns.lastOption
+      .map(c => headerWidth(c) * headerCos + labelFont * 0.5)
+      .getOrElse(0.0)
+    val panelWidthRaw = (totalWidth - labelGutter - (across - 1) * gapX) / across
+    val panelWidth =
+      (totalWidth - labelGutter - (across - 1) * gapX -
+        math.max(0.0, rightOverhang - panelWidthRaw / numCols / 2)) / across
+    val cellWidth  = panelWidth / numCols
+    val panelBody  = numRows * cellHeight
+    val down       = (panels.size + across - 1) / across
+    val totalHeight = headerHeight + down * (titleHeight + panelBody) + (down - 1) * gapY
+
+    def panelX(col: Int): Double = labelGutter + col * (panelWidth + gapX)
+    def panelY(row: Int): Double = headerHeight + row * (titleHeight + panelBody + gapY)
+
+    def formatValue(v: Double): String =
+      if v >= 99.95 then "100" else String.format(Locale.US, "%.1f", Double.box(v))
+
+    val headers = (0 until across).flatMap { pc =>
+      columns.zipWithIndex.map { case (column, ci) =>
+        val x = panelX(pc) + ci * cellWidth + cellWidth / 2
+        val y = headerHeight - 2
+        s"<text x='${fmt(x)}' y='${fmt(y)}' transform='rotate(-${fmt(headerAngle)} ${fmt(x)} ${fmt(y)})' font-size='${fmt(labelFont)}' font-weight='400' fill='#111827'>${svgEscape(harnessDisplayName(column))}</text>"
+      }
+    }.mkString("\n")
+
+    val sideLabels = (0 until down).flatMap { pr =>
+      rowLabels.zipWithIndex.map { case (label, ri) =>
+        val isTotal = ri == numRows - 1
+        val y = panelY(pr) + titleHeight + ri * cellHeight + cellHeight / 2 + labelFont * 0.35
+        s"<text x='${fmt(labelGutter - 3)}' y='${fmt(y)}' text-anchor='end' font-size='${fmt(labelFont)}'${if isTotal then "" else monoStyle} font-weight='${if isTotal then "700" else "400"}' fill='${if isTotal then "#111827" else "#212529"}'>${svgEscape(label)}</text>"
+      }
+    }.mkString("\n")
+
+    val panelSvgs = panels.zipWithIndex.map { case (panel, index) =>
+      val x0 = panelX(index % across)
+      val y0 = panelY(index / across)
+      val title =
+        s"<text x='${fmt(x0 + panelWidth / 2)}' y='${fmt(y0 + titleHeight - 3)}' text-anchor='middle' font-size='${fmt(titleFont)}' font-weight='400' fill='#111827'>${svgEscape(panel.title)}</text>"
+      val unused = (0 until numCols).map(ci => panel.values.forall(_(ci) == 0.0))
+      val cells = for
+        ri <- 0 until numRows
+        ci <- 0 until numCols
+      yield
+        val value   = panel.values(ri)(ci)
+        val isTotal = ri == numRows - 1
+        val (mean, sd) = panel.columnStats(ci)
+        val fill =
+          if unused(ci) then "#ffffff"
+          else if isTotal then "#ffffff"
+          else deviationColor(value, mean, sd, thresholdSigma)
+        val textColor = if isTotal then "#111827" else textColorOn(fill)
+        val weight    = if isTotal then "700" else "400"
+        val cx = x0 + ci * cellWidth
+        val cy = y0 + titleHeight + ri * cellHeight
+        val sigma = if sd == 0 then 0.0 else (value - mean) / sd
+        val tab =
+          if unused(ci) || isTotal || math.abs(sigma) < thresholdSigma then ""
+          else directionTab(cx + 0.4, cy + 0.4, cellWidth - 0.8, cellHeight - 0.8, sigma > 0, 2.4)
+        s"<rect x='${fmt(cx + 0.4)}' y='${fmt(cy + 0.4)}' width='${fmt(cellWidth - 0.8)}' height='${fmt(cellHeight - 0.8)}' fill='$fill' rx='0.8' ry='0.8'/>" + tab +
+          s"<text x='${fmt(cx + cellWidth / 2)}' y='${fmt(cy + cellHeight / 2 + cellFont * 0.35)}' text-anchor='middle' font-size='${fmt(cellFont)}' font-weight='$weight' fill='$textColor'>${formatValue(value)}</text>"
+      (title +: cells).mkString("\n")
+    }.mkString("\n")
+
+    // The legend sits under the last panel row, part of the same figure.
+    val (legend, legendHeight) = coloredTableLegend()
+    val legendY     = totalHeight + 5.0
+    val figureHeight = legendY + legendHeight
+
+    s"""<svg xmlns='http://www.w3.org/2000/svg' width='${fmt(totalWidth)}pt' height='${fmt(figureHeight)}pt' viewBox='0 0 ${fmt(totalWidth)} ${fmt(figureHeight)}'>
+${renderBackground()}
+$headers
+$sideLabels
+$panelSvgs
+<g transform='translate(0 ${fmt(legendY)})'>
+$legend
+</g>
 </svg>
 """
   }

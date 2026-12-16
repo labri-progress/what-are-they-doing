@@ -31,6 +31,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FuncFormatter
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "data"
@@ -368,8 +369,8 @@ def plot(
     xs = list(range(len(stats)))
     fig, ax_main = plt.subplots(figsize=(15, 6.5))
 
-    bar_color = "#264653"
-    line_color = "#d62828"
+    bar_color = "#2b5d8a"
+    line_color = "#e76f51"
 
     # Total commits and agent-signaled records are both plain commit counts on
     # the same scale, so they share the left axis.
@@ -392,6 +393,9 @@ def plot(
     ax_main.set_xticks(xs)
     ax_main.set_xticklabels(labels, rotation=45, ha="right", fontsize=14)
     ax_main.tick_params(axis="y", labelsize=14)
+    ax_main.yaxis.set_major_formatter(
+        FuncFormatter(lambda value, _pos: f"{value / 1000:g}k" if value else "0")
+    )
 
     handles = ax_main.get_legend_handles_labels()
     ax_main.legend(handles[0], handles[1], loc="upper left", fontsize=14)
@@ -461,8 +465,8 @@ def plot_per_developer(
     xs = list(range(len(period_keys)))
     correlations = per_developer_correlations(period_keys, per_developer)
 
-    bar_color = "#264653"
-    line_color = "#d62828"
+    bar_color = "#2b5d8a"
+    line_color = "#e76f51"
 
     fig, axes = plt.subplots(
         nrows, ncols, figsize=(5.0 * ncols, 2.6 * nrows), sharex=True

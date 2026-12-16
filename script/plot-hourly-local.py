@@ -115,13 +115,13 @@ def main() -> None:
 
     curves = [circular_lowess(counts[dev]) for dev in ORDER]
     for color, dev, curve in zip(colors, ORDER, curves):
-        ax.plot(hours, curve, color=color, linewidth=1.5, label=dev)
+        ax.plot(hours, curve, color=color, linewidth=2.6, label=dev)
 
     ax.set_xticks(range(HOURS))
     ax.set_xlabel("Hour")
     ax.set_ylabel("Commits proportion")
     ax.grid(True)
-    ax.legend(fontsize=12, ncol=3, loc="upper center")
+    ax.legend(fontsize=12, ncol=3, loc="upper center", handlelength=2.4)
 
     fig.tight_layout()
     fig.savefig(OUT)
