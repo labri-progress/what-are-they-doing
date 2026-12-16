@@ -77,7 +77,7 @@ def plot_weekday() -> None:
 
     cbar = fig.colorbar(im, ax=ax, fraction=0.035, pad=0.02)
     cbar.ax.tick_params(labelsize=6, length=2)
-    cbar.set_label("share of commits (%)", fontsize=6)
+    cbar.set_label("share of commits (%)", fontsize=7.5)
     cbar.outline.set_visible(False)
 
     fig.tight_layout(pad=0.2)

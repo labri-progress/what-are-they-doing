@@ -197,9 +197,71 @@ object RQ2Renderer {
   /** Harnesses with at least this many commits over the window get their own bar segment. */
   private val agentSignificanceThreshold = 50
 
+  private val trendColor    = "#4d9fd6"
+  private val collapseColor = "#4a00e0"
+  private val overlayWidth  = 5.5
+  private val plottedCollapses = 3
+
   /** Legend entries shared by every agent-use subplot. */
   private def agentUseLegendSeries: Vector[LineSeries] =
-    Vector(LineSeries("total commits", "#343a40", "6 4", "#343a40", Vector(1)))
+    Vector(
+      LineSeries("total commits", "#343a40", "6 4", "#343a40", Vector(1)),
+      LineSeries("Theil-Sen trend", trendColor, "none", trendColor, Vector(1), overlayWidth, "none"),
+      LineSeries(s"top $plottedCollapses collapses", collapseColor, "none", collapseColor, Vector(1), overlayWidth, "ends")
+    )
+
+  /** Weeks of the shared timeline that lie entirely inside the collection
+    * window. The window closes on a Thursday, so the last slot covers four days
+    * and would read as a drop the data does not support; trend and collapses
+    * are computed without it, as in `script/explore-window-trend.py`. */
+  private lazy val fullTimelineWeeks: Int =
+    timelineWeeks.count(week => !week.plusDays(6).isAfter(LocalDate.of(2026, 4, 30)))
+
+  private def median(values: Vector[Double]): Double = {
+    val sorted = values.sorted
+    val n      = sorted.size
+    if n % 2 == 1 then sorted(n / 2) else (sorted(n / 2 - 1) + sorted(n / 2)) / 2.0
+  }
+
+  /** Theil-Sen trend and the largest collapses of one developer's weekly totals,
+    * over their own active span: from the first week with commits to the last
+    * full week of the window. The trend is the median of all pairwise slopes,
+    * placed through the median residual. A collapse is a maximal run of
+    * strictly decreasing weeks, ranked by peak-to-valley drop, ties broken by
+    * the longer run. */
+  private def trendOverlays(totals: Vector[Int]): Vector[OverlaySegment] = {
+    val first = totals.indexWhere(_ > 0)
+    if first < 0 then Vector.empty
+    else
+      val last   = fullTimelineWeeks - 1
+      val xs     = (first to last).toVector
+      val values = xs.map(totals(_).toDouble)
+      val slopes = for
+        i <- xs.indices
+        j <- (i + 1) until xs.size
+      yield (values(j) - values(i)) / (xs(j) - xs(i))
+      val beta  = if slopes.isEmpty then 0.0 else median(slopes.toVector)
+      val alpha = median(xs.indices.map(i => values(i) - beta * xs(i)).toVector)
+      val xLo   = first - 0.5
+      val xHi   = last + 0.5
+      val trend = OverlaySegment(xLo, alpha + beta * xLo, xHi, alpha + beta * xHi, trendColor, overlayWidth)
+
+      val runs = Vector.newBuilder[(Int, Int)]
+      var i    = first
+      while i < last do
+        if totals(i) > totals(i + 1) then
+          var j = i
+          while j < last && totals(j) > totals(j + 1) do j += 1
+          runs += ((i, j))
+          i = j
+        else i += 1
+      val collapses = runs.result()
+        .sortBy((a, b) => (-(totals(a) - totals(b)), -(b - a)))
+        .take(plottedCollapses)
+        .map((a, b) => OverlaySegment(a, totals(a), b, totals(b), collapseColor, overlayWidth, endMarkers = true))
+
+      trend +: collapses
+  }
 
   private def weeklyPlotSyncs(): Seq[Sync[Any, Unit]] = {
     Files.createDirectories(GlobalPaths.outputPath.resolve("agent-use"))
@@ -272,7 +334,8 @@ object RQ2Renderer {
                 bottomMargin = 175,
                 labelFontSize = 34,
                 axisFontSize = 30,
-                axisTitleFontSize = 32
+                axisTitleFontSize = 32,
+                overlays = trendOverlays(data.totalCommits)
               )
             )
             println(s"Wrote agent-use SVG for @$handle to $outputFile")
@@ -747,7 +810,7 @@ object RQ2Renderer {
       writeSvgAndConvertToPdf(
         svgPathPctLog,
         renderPercentageStackedWithCountLineSvgLog(
-          "Commit Type Distribution by Agent",
+          "",
           points,
           commitTypeOrder,
           commitTypeColors,
@@ -817,85 +880,38 @@ object RQ2Renderer {
     commitTypesByAgentPerDeveloperSyncs().foreach(_.run(using ()))
   }
 
-  private def makeAgentsByCommitTypeColoredTableSyncs(): Seq[Sync[Any, Unit]] = {
+  /** Harness columns of the colored-table grid. Together they cover 99.9% of
+    * the cohort's commits; the remaining harnesses are too rare to show. */
+  private val coloredTableHarnesses: Vector[String] =
+    Vector("no signal", "claude_code", "multi agent", "codex", "copilot", "amp")
+
+  private def coloredTablePanel(developer: String): Option[ColoredTablePanel] = {
     import com.github.tototoshi.csv.*
 
-    Files.createDirectories(GlobalPaths.outputPath.resolve("agents-by-commit-type").resolve("per-developer"))
+    val csvPath = GlobalPaths.outputPath.resolve("agents-by-commit-type").resolve("per-developer").resolve(s"$developer-percentage.csv")
+    if !Files.exists(csvPath) then
+      println(s"Missing $csvPath, skipping $developer")
+      None
+    else
+      val reader = CSVReader.open(csvPath.toFile)
+      val rows   = try reader.allWithHeaders() finally reader.close()
 
-    val developers = trackedHandles.toVector.sorted
+      def share(row: Map[String, String], harness: String): Double =
+        row.get(harness).flatMap(_.toDoubleOption).getOrElse(0.0)
 
-    developers.map { developer =>
-      Sync {
-        val csvPath = GlobalPaths.outputPath.resolve("agents-by-commit-type").resolve("per-developer").resolve(s"$developer-percentage.csv")
+      val byType   = rows.map(row => row("commit_type") -> row).toMap
+      val dataRows = commitTypeOrder.map(t => byType.getOrElse(t, Map.empty[String, String]))
+      val totalRow = byType.getOrElse("total", Map.empty[String, String])
 
-        if Files.exists(csvPath) then
-          val reader = CSVReader.open(csvPath.toFile)
-          try
-            val rows = reader.allWithHeaders()
-            reader.close()
-
-            val headers = rows.head.keys.filter(_ != "commit_type").toVector.sorted
-
-            // Extract data excluding the "total" row
-            val dataRows = rows.filter(_.get("commit_type").exists(_ != "total"))
-
-            val rowLabels = dataRows.map(_("commit_type")).toVector
-            val cellValues = dataRows.map { row =>
-              headers.map(header => row.get(header).flatMap(_.toDoubleOption).getOrElse(0.0)).toVector
-            }.toVector
-
-            val displayValues = dataRows.map { row =>
-              headers.map(header => row.get(header).getOrElse("0.0")).toVector
-            }.toVector
-
-            // Find the "All Commits" row first
-            val totalRow = rows.find(_.get("commit_type").exists(_ == "total"))
-
-            // Use "All Commits" row values as means and calculate standard deviation based on deviation from those means
-            val columnStats: Vector[(Double, Double)] = headers.map { header =>
-              val allCommitsValue = totalRow.flatMap(_.get(header).flatMap(_.toDoubleOption)).getOrElse(0.0)
-              val values = dataRows.flatMap(_.get(header).flatMap(_.toDoubleOption))
-              val mean = allCommitsValue  // Use All Commits value as the mean
-              val variance = if values.isEmpty then 0.0 else values.map(v => math.pow(v - mean, 2)).sum / values.size
-              val stdDev = math.sqrt(variance)
-              (mean, stdDev)
-            }
-            val totalDisplayValues: Vector[Vector[String]] = totalRow match
-              case Some(row) => displayValues ++ Vector(headers.map(header => row.get(header).getOrElse("0.0")).toVector)
-              case None      => displayValues ++ Vector(headers.map(_ => "0.0").toVector)
-
-            val totalCellValues: Vector[Vector[Double]] = totalRow match
-              case Some(row) => cellValues ++ Vector(headers.map(header => row.get(header).flatMap(_.toDoubleOption).getOrElse(0.0)).toVector)
-              case None      => cellValues ++ Vector(headers.map(_ => 0.0).toVector)
-
-            val allRowLabels = rowLabels ++ Vector("All Commits")
-
-            val tableData = TableData(
-              headers = headers,
-              rows = totalDisplayValues,
-              rowLabels = allRowLabels,
-              cellValues = totalCellValues
-            )
-
-            val svgPath = GlobalPaths.outputPath.resolve("agents-by-commit-type").resolve("per-developer").resolve(s"$developer-colored-table.svg")
-            // The paper figure places the nine tables in one big figure with subcaptions
-            // and shares one legend across panels, so no per-panel title, subtitle,
-            // or legend here.
-            val svg = renderColoredTable(
-              title = "",
-              tableData = tableData,
-              columnStats = columnStats,
-              thresholdSigma = 0.25,
-              showLegend = false
-            )
-            writeSvgAndConvertToPdf(svgPath, svg)
-            println(s"Wrote colored table SVG for $developer to $svgPath")
-          catch
-            case e: Exception =>
-              println(s"Error processing $csvPath: ${e.getMessage}")
-              reader.close()
+      // Baseline per harness is its share of all the developer's commits; the
+      // spread is measured as the deviation of each commit type from it.
+      val columnStats = coloredTableHarnesses.map { harness =>
+        val baseline = share(totalRow, harness)
+        val values   = dataRows.map(share(_, harness))
+        (baseline, math.sqrt(values.map(v => math.pow(v - baseline, 2)).sum / values.size))
       }
-    }
+      val values = (dataRows :+ totalRow).map(row => coloredTableHarnesses.map(share(row, _)))
+      Some(ColoredTablePanel(developer, values, columnStats))
   }
 
   @main def makeWeeklyPlotSvgs(): Unit = {
@@ -903,11 +919,13 @@ object RQ2Renderer {
   }
 
   @main def makeAgentsByCommitTypeColoredTables(): Unit = {
-    makeAgentsByCommitTypeColoredTableSyncs().foreach(_.run(using ()))
-    // One shared legend for the whole paper figure instead of one per panel.
-    val legendPath = GlobalPaths.outputPath.resolve("agents-by-commit-type").resolve("colored-table-legend.svg")
-    writeSvg(legendPath, renderColoredTableLegend())
-    println(s"Wrote shared colored-table legend to $legendPath")
+    val outDir = GlobalPaths.outputPath.resolve("agents-by-commit-type").resolve("task-harness-coupling")
+    Files.createDirectories(outDir)
+
+    val panels = trackedHandles.toVector.sortBy(_.toLowerCase).flatMap(coloredTablePanel)
+    val gridPath = outDir.resolve("task-harness-coupling-by-developer.svg")
+    writeSvg(gridPath, renderColoredTableGrid(panels, coloredTableHarnesses, commitTypeOrder :+ "All commits"))
+    println(s"Wrote task-harness coupling grid to $gridPath")
   }
 
   @main def makeHarnessWeightedFrequencySvg(): Unit = {
