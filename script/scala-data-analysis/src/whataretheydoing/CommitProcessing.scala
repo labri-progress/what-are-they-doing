@@ -98,7 +98,16 @@ object CommitProcessing {
         trailers = trailers
       )
 
-  lazy val aggregateCommitData: Vector[(dev: String, month: YearMonth, path: Path, data: MonthlySnapshot)] =
+  /**
+   * Monthly snapshots as read from disk, untouched.
+   *
+   * A single commit SHA can appear in more than one repository: when a developer
+   * pushes the same commit to a fork and to its upstream, the GitHub commit search
+   * returns it once per repository. That inflates row counts, so the counting
+   * views use [[aggregateCommitData]] below, which keeps one row per
+   * `(developer, sha)`. Nothing is dropped from disk.
+   */
+  lazy val rawCommitData: Vector[(dev: String, month: YearMonth, path: Path, data: MonthlySnapshot)] =
     time("loading aggregate data") {
       val jsonFiles = Using(Files.list(GlobalPaths.dataPath)) {
         _.iterator().asScala.filter { path =>
@@ -109,6 +118,22 @@ object CommitProcessing {
       jsonFiles.map { path =>
         val snapshot = readFromArray[MonthlySnapshot](Files.readAllBytes(path))
         (snapshot.developer, YearMonth.parse(snapshot.month), path, snapshot)
+      }
+    }
+
+  /** One entry per `(developer, sha)`; later fork duplicates are dropped. */
+  lazy val aggregateCommitData: Vector[(dev: String, month: YearMonth, path: Path, data: MonthlySnapshot)] =
+    time("de-duplicating fork commits") {
+      val seen = collection.mutable.HashSet.empty[(String, String)]
+
+      rawCommitData.map { case (dev, month, path, snapshot) =>
+        val keptDays = snapshot.days.map { (day, dayData) =>
+          val kept = dayData.commits.filter { commit =>
+            seen.add((dev, commit.sha))
+          }
+          day -> dayData.copy(commits = kept)
+        }
+        (dev, month, path, snapshot.copy(days = keptDays))
       }
     }
 

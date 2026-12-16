@@ -42,7 +42,7 @@ DEFAULT_SUMMARY = REPO_ROOT / "figures" / "agent-commit-coevolution.txt"
 DEFAULT_PER_DEVELOPER_OUTPUT = (
     REPO_ROOT / "figures" / "agent-commit-coevolution-per-developer.png"
 )
-SNAPSHOT_RE = re.compile(r"^(?P<handle>.+)-(?P<month>\d{4}-\d{2})$")
+SNAPSHOT_RE = re.compile(r"^(?P<handle>.+)-(?P<month>\d{4}-\d{2})(?:-\d+)?$")
 
 sys.path.insert(0, str(REPO_ROOT / "agent-mining"))
 from heuristic import load_heuristics, _match_pattern  # noqa: E402
@@ -176,11 +176,17 @@ def detect_agents(
 def load_stats_by_developer(
     granularity: str, start: date | None, end: date | None
 ) -> tuple[list[date], dict[str, dict[date, PeriodStats]], list[str]]:
-    """Bucket stats per developer, keyed by the same period keys for everyone."""
+    """Bucket stats per developer, keyed by the same period keys for everyone.
+
+    Deduplicates by `(developer, sha)`: one commit can appear in more than one
+    repository when a developer pushes it to both a fork and its upstream, and
+    counting it twice inflates both the record total and the agent share.
+    """
     tracked_handles = load_developers()
     heuristics_by_agent = load_heuristics(str(AGENTS_DIR))
     per_developer: dict[str, defaultdict[date, PeriodStats]] = {}
     all_keys: set[date] = set()
+    seen_shas: set[tuple[str, str]] = set()
 
     for path in sorted(DATA_DIR.glob("*.json")):
         match = SNAPSHOT_RE.match(path.stem)
@@ -210,8 +216,12 @@ def load_stats_by_developer(
             period.total_commits += int(day_info.get("total_count", 0))
 
             for commit in day_info.get("commits", []):
+                sha = commit.get("sha", "")
+                if (handle, sha) in seen_shas:
+                    continue
+                seen_shas.add((handle, sha))
                 period.commit_records += 1
-                detail = load_commit_detail(commit.get("sha", ""))
+                detail = load_commit_detail(sha)
                 if detect_agents(commit, detail, heuristics_by_agent):
                     period.agent_commit_records += 1
 
@@ -298,7 +308,10 @@ def summarize(
     total_commits = sum(item.total_commits for item in stats)
     total_records = sum(item.commit_records for item in stats)
     total_agent_records = sum(item.agent_commit_records for item in stats)
-    xs = [float(item.total_commits) for item in stats]
+    # Both correlations use retrieved commit records for volume, so that volume and
+    # share share one basis: `total_commits` is GitHub's reported count, which is
+    # higher and capped per day, and mixing the two would compare across bases.
+    xs = [float(item.commit_records) for item in stats]
     ys = [float(item.agent_commit_records) for item in stats]
     agent_share_series = [item.agent_share for item in stats]
     raw_r = pearson(xs, ys)
@@ -343,30 +356,23 @@ def plot(
     keys = [item.key for item in stats if item.key is not None]
     labels = display_labels(keys, granularity)
     total_commits = [item.total_commits for item in stats]
+    commit_records = [item.commit_records for item in stats]
     agent_records = [item.agent_commit_records for item in stats]
-    agent_shares = [item.agent_share for item in stats]
 
+    # Correlate against retrieved commit records so that volume and share share one
+    # basis; `total_commits` counts GitHub's reported total, which is capped per day.
     raw_r = pearson(
-        [float(value) for value in total_commits],
+        [float(value) for value in commit_records],
         [float(value) for value in agent_records],
     )
-    share_r = pearson(
-        [float(value) for value in total_commits],
-        [float(value) for value in agent_shares],
-    )
-
     xs = list(range(len(stats)))
     fig, ax_main = plt.subplots(figsize=(15, 6.5))
 
     bar_color = "#264653"
     line_color = "#d62828"
-    # Lightness-separated from the red line and light enough to stand out
-    # against the dark slate bars.
-    share_color = "#ffa62b"
 
     # Total commits and agent-signaled records are both plain commit counts on
-    # the same scale, so they share the left axis. The agent share is a
-    # percentage and therefore gets its own right axis.
+    # the same scale, so they share the left axis.
     ax_main.bar(xs, total_commits, color=bar_color, alpha=0.85, label="total commits")
     ax_main.plot(
         xs,
@@ -387,33 +393,8 @@ def plot(
     ax_main.set_xticklabels(labels, rotation=45, ha="right", fontsize=14)
     ax_main.tick_params(axis="y", labelsize=14)
 
-    ax_share = ax_main.twinx()
-    ax_share.plot(
-        xs,
-        agent_shares,
-        color=share_color,
-        marker="s",
-        markersize=4,
-        linewidth=1.8,
-        linestyle="--",
-        label=(
-            "agent share of commit records"
-            if math.isnan(share_r)
-            else f"agent share of commit records (r = {share_r:.2f})"
-        ),
-    )
-    ax_share.set_ylabel("Agent share of commit records (%)", fontsize=16)
-    ax_share.set_ylim(bottom=0)
-    ax_share.tick_params(axis="y", labelsize=14)
-
     handles = ax_main.get_legend_handles_labels()
-    share_handles = ax_share.get_legend_handles_labels()
-    ax_main.legend(
-        handles[0] + share_handles[0],
-        handles[1] + share_handles[1],
-        loc="upper left",
-        fontsize=14,
-    )
+    ax_main.legend(handles[0], handles[1], loc="upper left", fontsize=14)
 
     fig.tight_layout()
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -430,11 +411,12 @@ def per_developer_correlations(
     for handle in sorted(per_developer):
         row = per_developer[handle]
         totals = [float(row[key].total_commits) for key in period_keys]
+        records = [float(row[key].commit_records) for key in period_keys]
         agents = [float(row[key].agent_commit_records) for key in period_keys]
         shares = [row[key].agent_share for key in period_keys]
         results[handle] = {
-            "total_vs_agent_records": pearson(totals, agents),
-            "total_vs_agent_share": pearson(totals, shares),
+            "total_vs_agent_records": pearson(records, agents),
+            "total_vs_agent_share": pearson(records, shares),
             "periods_with_commits": float(sum(1 for value in totals if value > 0)),
         }
     return results

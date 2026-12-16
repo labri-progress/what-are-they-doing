@@ -14,6 +14,38 @@ object SVGGraphLib {
   private val fontFamily: String =
     "font-family='Helvetica, Arial, Liberation Sans, DejaVu Sans, sans-serif'"
 
+  /**
+   * Harness descriptor keys are machine values (`claude_code`, `qwen_code`, ...)
+   * taken from the `agent-mining` descriptors and used as map keys and colour
+   * lookups throughout. Charts and tables must not print them verbatim, so every
+   * label goes through this map first. Keys absent from the map are returned
+   * unchanged, which lets week numbers, commit types and developer handles share
+   * the same render paths.
+   */
+  private val harnessDisplayNames: Map[String, String] = Map(
+    "claude_code" -> "Claude Code",
+    "codex"       -> "Codex",
+    "copilot"     -> "GitHub Copilot",
+    "cursor"      -> "Cursor",
+    "aider"       -> "Aider",
+    "devin"       -> "Devin",
+    "opencode"    -> "OpenCode",
+    "windsurf"    -> "Windsurf",
+    "amp"         -> "Amp",
+    "pi"          -> "Pi",
+    "gemini"      -> "Gemini",
+    "qwen_code"   -> "Qwen Code",
+    "roo_code"    -> "Roo Code",
+    "sweep"       -> "Sweep",
+    "gastown"     -> "Gas Town",
+    "multi agent" -> "Multi-agent",
+    "no signal"   -> "No signal"
+  )
+
+  /** Display label for a harness descriptor key, or the key itself if it is not one. */
+  def harnessDisplayName(key: String): String =
+    harnessDisplayNames.getOrElse(key, key)
+
   case class StackedBarPoint(
       xLabel: String,
       values: Map[String, Int]
@@ -272,6 +304,18 @@ object SVGGraphLib {
       pointCount
     ) * index + (slotWidth(layout, pointCount) - barWidth(layout, pointCount)) / 2.0
 
+  private def slotHeight(layout: ChartLayout, count: Int): Double =
+    if count <= 0 then layout.plotHeight else layout.plotHeight / count
+
+  private def barHeight(layout: ChartLayout, count: Int): Double =
+    slotHeight(layout, count) * 0.78
+
+  private def yForBar(layout: ChartLayout, pointCount: Int, index: Int): Double =
+    layout.plotY + slotHeight(
+      layout,
+      pointCount
+    ) * index + (slotHeight(layout, pointCount) - barHeight(layout, pointCount)) / 2.0
+
   private def yForValue(layout: ChartLayout, scale: ChartScale, value: Double): Double = {
     val axisValue = value * scale.valueScale
     if scale.log10 then
@@ -382,7 +426,7 @@ object SVGGraphLib {
             val cx = centerX(index)
             val cy = axisY + 8.0 + fontSize * 0.9
             Some(
-              s"<text x='${fmt(cx)}' y='${fmt(cy)}' transform='rotate(60 ${fmt(cx)} ${fmt(cy)})' font-size='$fontSize' text-anchor='start' fill='$tickColor'>${svgEscape(point.xLabel)}</text>"
+              s"<text x='${fmt(cx)}' y='${fmt(cy)}' transform='rotate(60 ${fmt(cx)} ${fmt(cy)})' font-size='$fontSize' text-anchor='start' fill='$tickColor'>${svgEscape(harnessDisplayName(point.xLabel))}</text>"
             )
         }.mkString("\n")
         // Rotated text descends below its anchor point by the vertical projection
@@ -473,7 +517,7 @@ object SVGGraphLib {
         // Leave a clear gap below the axis ticks before the rotated label starts.
         val cy = layout.plotY + layout.plotHeight + 8.0 + fontSize * 0.9
         Some(
-          s"<text x='${fmt(cx)}' y='${fmt(cy)}' transform='rotate(60 ${fmt(cx)} ${fmt(cy)})' font-size='$fontSize' text-anchor='start' fill='#495057'>${svgEscape(point.xLabel)}</text>"
+          s"<text x='${fmt(cx)}' y='${fmt(cy)}' transform='rotate(60 ${fmt(cx)} ${fmt(cy)})' font-size='$fontSize' text-anchor='start' fill='#495057'>${svgEscape(harnessDisplayName(point.xLabel))}</text>"
         )
     }.mkString("\n")
   }
@@ -559,7 +603,7 @@ object SVGGraphLib {
       s"<rect x='${fmt(lx)}' y='${fmt(ly)}' width='${fmt(layout.legendWidth)}' height='${fmt(boxHeight)}' rx='4' ry='4' fill='white' fill-opacity='0.92' stroke='#ced4da' stroke-width='1' />"
 
     def textEl(label: String, cy: Double): String =
-      s"<text x='${fmt(lx + 38)}' y='${fmt(cy + 8)}' font-size='${FontConfig.legend}' fill='#212529'>${svgEscape(label)}</text>"
+      s"<text x='${fmt(lx + 38)}' y='${fmt(cy + 8)}' font-size='${FontConfig.legend}' fill='#212529'>${svgEscape(harnessDisplayName(label))}</text>"
 
     val legendItems = entries.reverse.zipWithIndex.map { case (entry, idx) =>
       val cy = ly + padY + rowSpacing / 2.0 + idx * rowSpacing
@@ -666,7 +710,7 @@ object SVGGraphLib {
     stats.zipWithIndex.map { case (stat, index) =>
       val x = xForBar(layout, stats.size, index) + barWidth(layout, stats.size) / 2.0
       val y = layout.plotY + layout.plotHeight + 28.0
-      s"<text x='${fmt(x)}' y='${fmt(y)}' transform='rotate(45 ${fmt(x)} ${fmt(y)})' text-anchor='start' font-size='${FontConfig.boxPlotLabel}' fill='#495057'>${svgEscape(stat.label)}</text>"
+      s"<text x='${fmt(x)}' y='${fmt(y)}' transform='rotate(45 ${fmt(x)} ${fmt(y)})' text-anchor='start' font-size='${FontConfig.boxPlotLabel}' fill='#495057'>${svgEscape(harnessDisplayName(stat.label))}</text>"
     }.mkString("\n")
 
   private def renderBoxPlot(
@@ -871,6 +915,184 @@ ${renderFooter(layout, points, activeStacks, topLabel, activeLines, totalLabel)}
 """
   }
 
+  private def xForValue(layout: ChartLayout, scale: ChartScale, value: Double): Double = {
+    val axisValue = value * scale.valueScale
+    if scale.log10 then
+      val left = layout.plotX
+      if axisValue <= math.pow(10, scale.yMin.toDouble) then left
+      else
+        val logMin = scale.yMin.toDouble
+        val logMax = scale.yMax.toDouble
+        val frac   = (math.log10(axisValue) - logMin) / math.max(1e-9, logMax - logMin)
+        left + frac * layout.plotWidth
+    else layout.plotX + (axisValue / scale.yMax) * layout.plotWidth
+  }
+
+  /**
+   * Ticks for a logarithmic axis: every power of ten in range plus the 2x and 5x
+   * steps of each decade. A decade then carries four labelled ticks (`0.1, 0.2,
+   * 0.5, 1`) instead of jumping straight from one power of ten to the next.
+   */
+  private def logAxisTicks(minExponent: Int, maxExponent: Int): Vector[Double] = {
+    val floorValue = math.pow(10, minExponent.toDouble)
+    val ceilValue  = math.pow(10, maxExponent.toDouble)
+    (minExponent to maxExponent).iterator
+      .flatMap { exp =>
+        val decade = math.pow(10, exp.toDouble)
+        Iterator(decade, decade * 2, decade * 5)
+      }
+      .filter(v => v >= floorValue * (1 - 1e-9) && v <= ceilValue * (1 + 1e-9))
+      .toVector
+      .distinct
+      .sortBy(identity)
+  }
+
+  /** True for a whole power of ten, i.e. a major tick of a logarithmic axis. */
+  private def isDecadeTick(value: Double): Boolean =
+    math.abs(math.log10(value) - math.rint(math.log10(value))) < 1e-9
+
+  /**
+   * Horizontal counterpart of {@link renderGridAndAxes}: the value axis runs
+   * along the bottom and the grid lines are vertical. Categories are laid out
+   * down the left edge by {@link renderCategoryAxis}.
+   */
+  private def renderHorizontalGridAndAxes(
+      layout: ChartLayout,
+      scale: ChartScale,
+      tickFontSize: Int = FontConfig.tick
+  ): String = {
+    val ticks: Seq[Double] =
+      if scale.log10 then logAxisTicks(scale.yMin, scale.yMax)
+      else (0 to scale.yMax by scale.yStep).map(_.toDouble)
+
+    val axisY = layout.plotY + layout.plotHeight
+    val gridLines = ticks.map { tick =>
+      val x = xForValue(layout, scale, tick / scale.valueScale)
+      // Minor ticks between the powers of ten stay visible but recede, so the
+      // decade lines still read as the structure of the axis.
+      val (stroke, fill) =
+        if !scale.log10 || isDecadeTick(tick) then ("#e9ecef", "#495057")
+        else ("#f1f3f5", "#868e96")
+      s"<line x1='${fmt(x)}' y1='${fmt(layout.plotY)}' x2='${fmt(x)}' y2='${fmt(axisY)}' stroke='$stroke' stroke-width='1' />" +
+        s"<text x='${fmt(x)}' y='${fmt(axisY + tickFontSize + 4)}' text-anchor='middle' font-size='$tickFontSize' fill='$fill'>${powerOfTenLabel(tick)}</text>"
+    }.mkString("\n")
+
+    val axes =
+      s"<line x1='${fmt(layout.plotX)}' y1='${fmt(axisY)}' x2='${fmt(layout.plotX + layout.plotWidth)}' y2='${fmt(axisY)}' stroke='#343a40' stroke-width='1.2' />" +
+        s"<line x1='${fmt(layout.plotX)}' y1='${fmt(layout.plotY)}' x2='${fmt(layout.plotX)}' y2='${fmt(axisY)}' stroke='#343a40' stroke-width='1.2' />"
+
+    gridLines + "\n" + axes
+  }
+
+  private def renderHorizontalStackedBar(
+      layout: ChartLayout,
+      scale: ChartScale,
+      pointCount: Int,
+      index: Int,
+      point: StackedBarPoint,
+      activeKeys: Vector[String],
+      colors: Map[String, String]
+  ): String = {
+    val y      = yForBar(layout, pointCount, index)
+    val height = barHeight(layout, pointCount)
+    val minSegmentWidth = if scale.log10 then 2.0 else 0.0
+    activeKeys.foldLeft((0.0, Vector.empty[String])) { case ((startValue, acc), key) =>
+      val count = point.values.getOrElse(key, 0)
+      if count <= 0 then (startValue, acc)
+      else
+        val xStart = xForValue(layout, scale, startValue)
+        val rawEnd = xForValue(layout, scale, startValue + count)
+        val width  = math.max(minSegmentWidth, rawEnd - xStart)
+        (
+          startValue + count,
+          acc :+ renderBarSegment(xStart, y, width, height, colors.getOrElse(key, "#adb5bd"))
+        )
+    }._2.mkString("\n")
+  }
+
+  /**
+   * Renders the category axis of a horizontal bar chart: one label per row, right
+   * aligned against the plot edge so labels of differing length still sit on a
+   * common baseline. Unlike the vertical charts the labels never need rotating,
+   * which is the whole point of transposing a chart with many long categories.
+   */
+  private def renderCategoryAxis(
+      layout: ChartLayout,
+      points: Vector[StackedBarPoint],
+      fontSize: Int
+  ): String = {
+    if points.isEmpty then ""
+    else
+      val axisX = layout.plotX
+      points.zipWithIndex.map { case (point, index) =>
+        val cy = yForBar(layout, points.size, index) + barHeight(layout, points.size) / 2.0
+        s"<text x='${fmt(axisX - 10)}' y='${fmt(cy + fontSize * 0.35)}' text-anchor='end' font-size='$fontSize' fill='#495057'>${svgEscape(harnessDisplayName(point.xLabel))}</text>"
+      }.mkString("\n")
+  }
+
+  /**
+   * Horizontal counterpart of {@link renderStackedTimeSeriesSvg}: the categories
+   * run down the y axis and the values along the x axis. Used for charts whose
+   * category labels are long enough that a vertical layout would have to rotate
+   * them, or crowd them into a few pixels each.
+   */
+  def renderHorizontalStackedTimeSeriesSvg(
+      title: String,
+      points: Vector[StackedBarPoint],
+      stackOrder: Vector[String],
+      colors: Map[String, String],
+      yAxisLabel: String = "",
+      xAxisLabel: String = "",
+      showLegend: Boolean = true,
+      width: Int = 900,
+      leftMargin: Double = 140.0,
+      topMargin: Double = 30.0,
+      bottomMargin: Double = 90.0,
+      rowHeight: Double = 28.0,
+      labelFontSize: Int = FontConfig.barLabel,
+      axisFontSize: Int = FontConfig.tick,
+      axisTitleFontSize: Int = FontConfig.axisLabel,
+      logScale: Boolean = false,
+      valueScale: Double = 1.0,
+      logMinExponent: Option[Int] = None
+  ): String = {
+    val activeStacks = activeStackKeys(points, stackOrder)
+    val legendW      = 220.0
+    val layout       = ChartLayout(
+      width = width,
+      height = math.ceil(topMargin + points.size * rowHeight + bottomMargin).toInt,
+      left = leftMargin,
+      right = if showLegend then legendW + 40 else 40,
+      top = topMargin,
+      bottom = bottomMargin,
+      legendWidth = legendW
+    )
+    val scale = computeScale(points, Vector.empty, logScale, valueScale, logMinExponent)
+
+    val bars = points.zipWithIndex.map { case (point, index) =>
+      renderHorizontalStackedBar(layout, scale, points.size, index, point, activeStacks, colors)
+    }.mkString("\n")
+
+    val axisY  = layout.plotY + layout.plotHeight
+    val xTitleY = axisY + axisFontSize + axisTitleFontSize * 1.6
+    val xAxisTitle = if xAxisLabel.isEmpty then "" else
+      s"\n<text x='${fmt(layout.plotX + layout.plotWidth / 2.0)}' y='${fmt(xTitleY)}' text-anchor='middle' font-size='$axisTitleFontSize' fill='#212529'>${svgEscape(xAxisLabel)}</text>"
+    val yAxisTitle = if yAxisLabel.isEmpty then "" else
+      s"\n<text x='${fmt(axisTitleFontSize * 1.1)}' y='${fmt(layout.plotY + layout.plotHeight / 2.0)}' transform='rotate(-90 ${fmt(axisTitleFontSize * 1.1)} ${fmt(layout.plotY + layout.plotHeight / 2.0)})' text-anchor='middle' font-size='$axisTitleFontSize' fill='#212529'>${svgEscape(yAxisLabel)}</text>"
+    val titleEl = if title.isEmpty then "" else
+      s"<text x='${fmt(layout.width / 2.0)}' y='${fmt(math.max(14.0, topMargin - 12))}' text-anchor='middle' font-size='${FontConfig.title}' font-weight='700' fill='#111827'>${svgEscape(title)}</text>"
+
+    s"""<svg xmlns='http://www.w3.org/2000/svg' width='${layout.width}' height='${layout.height}' viewBox='0 0 ${layout.width} ${layout.height}'>
+${renderBackground()}
+${renderHorizontalGridAndAxes(layout, scale, axisFontSize)}
+$titleEl$yAxisTitle$xAxisTitle
+${renderCategoryAxis(layout, points, labelFontSize)}
+$bars
+${if showLegend then renderLegend(layout, activeStacks, colors, Vector.empty) else ""}
+</svg>
+"""
+  }
+
   def renderLegendOnlySvg(
       stackOrder: Vector[String],
       colors: Map[String, String],
@@ -955,7 +1177,7 @@ ${renderLegend(layout, activeStackKeys(Vector(dummyPoint), stackOrder), colors, 
     val textGap   = symbolEnd + symbolSize * 0.3
 
     def labelOf(entry: LegendEntry): String = entry match
-      case StackEntry(key)   => key
+      case StackEntry(key)   => harnessDisplayName(key)
       case LineEntry(line)   => line.label
       case HatchEntry(label) => label
 
@@ -1179,6 +1401,43 @@ $legendSvg
     ()
   }
 
+  /** Standalone legend for the colored deviation tables, for a shared figure
+    * caption legend rendered once instead of repeating it in every panel. */
+  def renderColoredTableLegend(): String = {
+    val cell = 22.0
+    val pad = 10.0
+    val labelFontSize = 14
+    val items = Vector(
+      ("rgba(231, 111, 81, 0.9)", "+3σ"),
+      ("rgba(231, 111, 81, 0.5)", "+1σ"),
+      ("rgba(231, 111, 81, 0.2)", "+0.25σ"),
+      ("#ffffff", "0σ"),
+      ("rgba(43, 93, 138, 0.2)", "-0.25σ"),
+      ("rgba(43, 93, 138, 0.5)", "-1σ"),
+      ("rgba(43, 93, 138, 0.9)", "-3σ")
+    )
+    // Measure roughly: 10 px per character is a safe upper bound for the label width.
+    val labelWidths = items.map { case (_, label) => label.length * labelFontSize * 0.55 }
+    val totalWidth = items.map { case (_, label) => cell + 6 + label.length * labelFontSize * 0.55 + pad }.sum
+    val height = cell + 2 * pad
+
+    var x = pad
+    val entries = items.zip(labelWidths).map { case ((color, label), labelWidth) =>
+      val rectX = x
+      x += cell + 6
+      val textX = x
+      x += labelWidth + pad
+      val borderColor = if color == "#ffffff" then "#6c757d" else color
+      s"""<rect x='${fmt(rectX)}' y='${fmt(pad)}' width='${fmt(cell)}' height='${fmt(cell)}' fill='$color' stroke='$borderColor' stroke-width='1'/>
+<text x='${fmt(textX)}' y='${fmt(pad + cell - 6)}' font-size='$labelFontSize' fill='#495057'>${svgEscape(label)}</text>"""
+    }.mkString("\n")
+
+    s"""<svg xmlns='http://www.w3.org/2000/svg' width='${fmt(totalWidth)}' height='${fmt(height)}' viewBox='0 0 ${fmt(totalWidth)} ${fmt(height)}'>
+${renderBackground()}
+$entries
+</svg>"""
+  }
+
   def renderPercentageStackedWithCountLineSvgLog(
       title: String,
       points: Vector[StackedBarPoint],
@@ -1300,15 +1559,17 @@ $legendSvg
       subtitle: String = "",
       tableData: TableData,
       columnStats: Vector[(Double, Double)], // (mean, stdDev) for each column
-      thresholdSigma: Double = 0.25
+      thresholdSigma: Double = 0.25,
+      showLegend: Boolean = true,
+      titleFontSize: Int = FontConfig.title
   ): String = {
     val cellWidth = 80.0
     val cellHeight = 30.0
     val headerHeight = 40.0
-    val leftMargin = 150.0
-    val topMargin = 60.0
+    val leftMargin = if showLegend then 150.0 else 120.0
+    val topMargin = if title.isEmpty then 24.0 else 60.0
     val rightMargin = 20.0
-    val bottomMargin = 60.0
+    val bottomMargin = 40.0
 
     val numCols = tableData.headers.size
     val numRows = tableData.rows.size
@@ -1316,8 +1577,11 @@ $legendSvg
     val width = leftMargin + numCols * cellWidth + rightMargin
     val height = topMargin + headerHeight + numRows * cellHeight + bottomMargin
 
-    // Fine-grained color shading: low opacity for small deviations, full opacity for large deviations
-    // Uses a non-linear scaling for better visual distinction
+    // Deviations from the per-harness baseline share, encoded as a diverging
+    // orange/blue scale (the cohort's Claude Code orange against the teal/blue
+    // blues used elsewhere in the paper). Orange/blue is the canonical
+    // colorblind-safe diverging pair. Discrete opacity steps keep the
+    // magnitude readable without a continuous gradient.
     def getColor(value: Double, colIndex: Int): String = {
       val (mean, stdDev) = columnStats(colIndex)
       if stdDev == 0 then "#ffffff"
@@ -1326,9 +1590,8 @@ $legendSvg
         val sigma = diff / stdDev
         if math.abs(sigma) < thresholdSigma then "#ffffff"
         else
-          // Define discrete opacity steps for different sigma ranges
           val absSigma = math.abs(sigma)
-          val opacity = 
+          val opacity =
             if absSigma < 0.5 then 0.2  // 0.25σ - 0.5σ
             else if absSigma < 0.75 then 0.35  // 0.5σ - 0.75σ
             else if absSigma < 1.0 then 0.5  // 0.75σ - 1.0σ
@@ -1336,15 +1599,13 @@ $legendSvg
             else if absSigma < 2.0 then 0.7  // 1.5σ - 2.0σ
             else if absSigma < 3.0 then 0.8  // 2.0σ - 3.0σ
             else 0.9  // 3.0σ+
-          
-          // Use warmer/cooler colors similar to the existing palette
-          if sigma > 0 then s"rgba(230, 57, 70, $opacity)"  // Warmer red
-          else s"rgba(13, 110, 253, $opacity)"  // Cooler blue
+          if sigma > 0 then s"rgba(231, 111, 81, $opacity)"  // #e76f51, above baseline
+          else s"rgba(43, 93, 138, $opacity)"  // #2b5d8a, below baseline
     }
 
     val headerCells = tableData.headers.zipWithIndex.map { case (header, colIndex) =>
       s"""<text x='${fmt(leftMargin + colIndex * cellWidth + cellWidth / 2)}' y='${fmt(topMargin + headerHeight - 10)}'
-text-anchor='middle' font-size='${FontConfig.boxPlotLabel}' font-weight='600' fill='#111827'>${svgEscape(header)}</text>"""
+text-anchor='middle' font-size='${FontConfig.boxPlotLabel}' font-weight='600' fill='#111827'>${svgEscape(harnessDisplayName(header))}</text>"""
     }.mkString("\n    ")
 
     val gridLines = (0 to numCols).map { colIndex =>
@@ -1362,7 +1623,7 @@ stroke='#e9ecef' stroke-width='1'/>"""
     val rowLabels = tableData.rowLabels.zipWithIndex.map { case (label, rowIndex) =>
       val isLastRow = rowIndex == numRows - 1
       s"""<text x='${fmt(leftMargin - 10)}' y='${fmt(topMargin + headerHeight + rowIndex * cellHeight + cellHeight / 2 + 4)}'
-text-anchor='end' font-size='${FontConfig.boxPlotLabel}' fill='${if isLastRow then "#6c757d" else "#212529"}' font-weight='${if isLastRow then "600" else "400"}'>${svgEscape(label)}</text>"""
+text-anchor='end' font-size='${FontConfig.boxPlotLabel}' fill='${if isLastRow then "#6c757d" else "#212529"}' font-weight='${if isLastRow then "600" else "400"}'>${svgEscape(harnessDisplayName(label))}</text>"""
     }.mkString("\n    ")
 
     val dataCells = tableData.rows.zipWithIndex.flatMap { case (row, rowIndex) =>
@@ -1380,42 +1641,43 @@ text-anchor='middle' font-size='${FontConfig.boxPlotLabel}' fill='$textColor' fo
       }
     }.mkString("\n    ")
 
-    val legendX = leftMargin - 140  // Position legend further to the left of the table
-    val legendYStart = topMargin + headerHeight  // Start legend at the same height as table content
-    
-    // Create vertical legend with color boxes and labels
     val legendItems = List(
-      ("rgba(230, 57, 70, 0.9)", "&gt;= +3.0σ"),
-      ("rgba(230, 57, 70, 0.8)", "+2.0σ to +3.0σ"),
-      ("rgba(230, 57, 70, 0.7)", "+1.5σ to +2.0σ"),
-      ("rgba(230, 57, 70, 0.6)", "+1.0σ to +1.5σ"),
-      ("rgba(230, 57, 70, 0.5)", "+0.75σ to +1.0σ"),
-      ("rgba(230, 57, 70, 0.35)", "+0.5σ to +0.75σ"),
-      ("rgba(230, 57, 70, 0.2)", "+0.25σ to +0.5σ"),
+      ("rgba(231, 111, 81, 0.9)", "&gt;= +3.0σ"),
+      ("rgba(231, 111, 81, 0.8)", "+2.0σ to +3.0σ"),
+      ("rgba(231, 111, 81, 0.7)", "+1.5σ to +2.0σ"),
+      ("rgba(231, 111, 81, 0.6)", "+1.0σ to +1.5σ"),
+      ("rgba(231, 111, 81, 0.5)", "+0.75σ to +1.0σ"),
+      ("rgba(231, 111, 81, 0.35)", "+0.5σ to +0.75σ"),
+      ("rgba(231, 111, 81, 0.2)", "+0.25σ to +0.5σ"),
       ("#ffffff", "-0.25σ to +0.25σ"),
-      ("rgba(13, 110, 253, 0.2)", "-0.25σ to -0.5σ"),
-      ("rgba(13, 110, 253, 0.35)", "-0.5σ to -0.75σ"),
-      ("rgba(13, 110, 253, 0.5)", "-0.75σ to -1.0σ"),
-      ("rgba(13, 110, 253, 0.6)", "-1.0σ to -1.5σ"),
-      ("rgba(13, 110, 253, 0.7)", "-1.5σ to -2.0σ"),
-      ("rgba(13, 110, 253, 0.8)", "-2.0σ to -3.0σ"),
-      ("rgba(13, 110, 253, 0.9)", "&lt;= -3.0σ")
+      ("rgba(43, 93, 138, 0.2)", "-0.25σ to -0.5σ"),
+      ("rgba(43, 93, 138, 0.35)", "-0.5σ to -0.75σ"),
+      ("rgba(43, 93, 138, 0.5)", "-0.75σ to -1.0σ"),
+      ("rgba(43, 93, 138, 0.6)", "-1.0σ to -1.5σ"),
+      ("rgba(43, 93, 138, 0.7)", "-1.5σ to -2.0σ"),
+      ("rgba(43, 93, 138, 0.8)", "-2.0σ to -3.0σ"),
+      ("rgba(43, 93, 138, 0.9)", "&lt;= -3.0σ")
     )
-    
-    val legendText = legendItems.zipWithIndex.map { case ((color, label), index) =>
-      val yPos = legendYStart + index * 20
-      val borderColor = if color == "#ffffff" then "#6c757d" else color
-      s"""<rect x='${fmt(legendX)}' y='${fmt(yPos)}' width='15' height='15' fill='$color' stroke='$borderColor' stroke-width='1'/>""" + 
-      s"""<text x='${fmt(legendX + 20)}' y='${fmt(yPos + 12)}' font-size='10' fill='#6c757d'>$label</text>"""
-    }.mkString("\n    ")
+
+    val legendText = if showLegend then
+      val legendX = leftMargin - 140  // Position legend further to the left of the table
+      val legendYStart = topMargin + headerHeight  // Start legend at the same height as table content
+      legendItems.zipWithIndex.map { case ((color, label), index) =>
+        val yPos = legendYStart + index * 20
+        val borderColor = if color == "#ffffff" then "#6c757d" else color
+        s"""<rect x='${fmt(legendX)}' y='${fmt(yPos)}' width='15' height='15' fill='$color' stroke='$borderColor' stroke-width='1'/>""" +
+        s"""<text x='${fmt(legendX + 20)}' y='${fmt(yPos + 12)}' font-size='10' fill='#6c757d'>$label</text>"""
+      }.mkString("\n    ")
+    else ""
 
     val titleY = topMargin - 10
     val subtitleY = topMargin + 10
-    
-    val titleText = if subtitle.isEmpty then 
-      s"""<text x='${fmt(width / 2)}' y='${fmt(titleY)}' text-anchor='middle' font-size='${FontConfig.title}' font-weight='700' fill='#111827'>${svgEscape(title)}</text>""" 
+
+    val titleText = if title.isEmpty then ""
+    else if subtitle.isEmpty then
+      s"""<text x='${fmt(width / 2)}' y='${fmt(titleY)}' text-anchor='middle' font-size='$titleFontSize' font-weight='700' fill='#111827'>${svgEscape(title)}</text>"""
     else
-      s"""<text x='${fmt(width / 2)}' y='${fmt(titleY)}' text-anchor='middle' font-size='${FontConfig.title}' font-weight='700' fill='#111827'>${svgEscape(title)}</text>
+      s"""<text x='${fmt(width / 2)}' y='${fmt(titleY)}' text-anchor='middle' font-size='$titleFontSize' font-weight='700' fill='#111827'>${svgEscape(title)}</text>
 <text x='${fmt(width / 2)}' y='${fmt(subtitleY)}' text-anchor='middle' font-size='${FontConfig.subtitle}' font-weight='400' fill='#495057'>${svgEscape(subtitle)}</text>"""
 
     s"""<svg xmlns='http://www.w3.org/2000/svg' width='${fmt(width)}' height='${fmt(height)}' viewBox='0 0 ${fmt(width)} ${fmt(height)}'>
