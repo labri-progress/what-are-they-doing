@@ -10,6 +10,8 @@ Reads ONLY the flattened CSV produced by build_metrics_csv.py and writes:
   out/table_corpus_context.csv/.tex  paper Table tab:corpus-context
   out/slope_records.csv              one row per project x metric (accumulation arm)
   out/table_quality_slopes.csv/.tex  paper Table tab:quality-slopes
+  out/table_quality_levels.csv/.tex  levels companion to tab:quality-slopes
+                                     (endpoint densities, corpus filter only, no gates)
   out/growth_accounting_ratios.csv   export behind Fig. fig:growth-accounting
   out/growth_indicator_table.csv     pooled first/last indicator table
   out/growth_indicators_per_project.csv
@@ -17,10 +19,11 @@ Reads ONLY the flattened CSV produced by build_metrics_csv.py and writes:
   out/summary.txt                    headline numbers, for eyeballing vs the paper
 
 Usage:
-  python rq5_pipeline.py --csv metrics_snapshots.csv --outdir out
+  python rq5_pipeline.py --csv ../data/code-quality/metrics_snapshots.csv --outdir out
 
-All knobs are copied verbatim from slope_analysis.ipynb (cell slope-03/05/09/11)
-and growth_structure_analysis.ipynb (cell growth-02/04/16).
+Knobs are copied from slope_analysis.ipynb (cell slope-03/05/09/11) and
+growth_structure_analysis.ipynb (cell growth-02/04/16), except MIN_SPAN_DAYS,
+deliberately lowered 60 -> 50 (verdict-invariant; see levels-vs-slopes.md).
 """
 import argparse
 import math
@@ -37,7 +40,10 @@ MIN_PROJECT_LINES = 10_000   # NCLOC excl. .html/.css, last report
 MAX_HTML_CSS_PCT = 10        # % NCLOC in .html/.css, last report
 MIN_ACTIVITY_DAYS = 30       # first -> last report span
 MIN_SNAPSHOTS = 8            # accumulation arm: min snapshots per project
-MIN_SPAN_DAYS = 60           # accumulation arm: min observation span (days)
+MIN_SPAN_DAYS = 50           # accumulation arm: min observation span (days); was 60 in
+                             # the notebooks/paper -- lowered to 50 (sensitivity: no
+                             # verdict changes vs 60; only adds mavam-pi-web-providers,
+                             # beads_viewer_rust, sqlmodel_rust -- see levels-vs-slopes.md)
 MIN_LOG2_RANGE = 1.0         # accumulation arm: lines-added counter must >= double
 ENDPOINT_SNAPS = 3           # growth endpoints: median of first/last N valid snapshots
 X_CAP = 30.0                 # growth figure: clip ratios at x30
@@ -178,8 +184,9 @@ def corpus_table(data):
 
 def slope_records(data):
     """Accumulation arm: per project x metric Theil-Sen slope of the per-kLoC
-    rate vs log2(cumulative lines added). Gates: >=8 snapshots, >=60 days,
-    log2 range >= 1 (counter at least doubles)."""
+    rate vs log2(cumulative lines added). Gates: >=MIN_SNAPSHOTS snapshots,
+    >=MIN_SPAN_DAYS days, log2 range >= MIN_LOG2_RANGE (counter at least
+    doubles)."""
     recs = []
     for p, d in data.items():
         df = d.copy()
@@ -226,6 +233,48 @@ def quality_slopes_table(records):
             "% worse": 100.0 * (g["slope"] > 0).mean(),
             "sign p": sign_test_p(slopes),
             "Trend": verdict_of(lo, hi),
+        })
+    return pd.DataFrame(rows)
+
+
+def quality_levels_table(data):
+    """Levels companion to tab:quality-slopes (levels-vs-slopes.md section 2):
+    per metric, across ALL corpus projects (no slope gates -- two endpoint
+    levels need no runway), the median level at first/last observation and the
+    median last/first ratio. Levels use the same per-kLoC normalization as the
+    slope arm (duplication stays a %); endpoints are the median of the
+    first/last ENDPOINT_SNAPS valid snapshots per project, as in
+    growth_accounting(). code_smells_corrected inherits the clippy merge:
+    corrected on OK days, passthrough for non-rust, masked days drop out."""
+    def endpoint_level(y, which, n=ENDPOINT_SNAPS):
+        sub = y.tail(n) if which == "last" else y.head(n)
+        return float(sub.median()) if len(sub) else np.nan
+
+    rows = []
+    for col, label, per_kloc in METRIC_SPECS:
+        firsts, lasts = [], []
+        for p, d in data.items():
+            sub = d.dropna(subset=[col])
+            sub = sub[sub["ncloc"] > 0]
+            if sub.empty:
+                continue
+            y = (sub[col] / sub["ncloc"] * 1000) if per_kloc else sub[col]
+            y = y.dropna()
+            if y.empty:
+                continue
+            firsts.append(endpoint_level(y, "first"))
+            lasts.append(endpoint_level(y, "last"))
+        f = pd.Series(firsts); l = pd.Series(lasts)
+        ok = f.notna() & l.notna()
+        f, l = f[ok], l[ok]
+        ratio = (l / f).replace([np.inf, -np.inf], np.nan).dropna()
+        rows.append({
+            "Quality metric": label,
+            "n projects": len(f),
+            "Level first (median)": f.median(),
+            "Level last (median)": l.median(),
+            "last/first (median)": ratio.median(),
+            "% worsened": 100.0 * (l > f).mean() if len(f) else np.nan,
         })
     return pd.DataFrame(rows)
 
@@ -360,6 +409,11 @@ def main():
         cc = snap["code_smells_corrected"]
         log(f"clippy correction: code_smells_corrected non-null on {cc.notna().sum()} "
             f"of {len(snap)} snapshots; masked days drop out of the smells arm")
+        for c in ("bugs_corrected", "sqale_debt_corrected"):
+            if c in snap.columns:
+                log(f"clippy correction: {c} non-null on "
+                    f"{snap[c].notna().sum()} of {len(snap)} snapshots "
+                    f"(same OK/N/A/masked semantics; not in METRIC_SPECS)")
     else:
         log("WARNING: code_smells_corrected missing -- CSV predates the clippy "
             "merge; smells arm will be empty")
@@ -382,6 +436,13 @@ def main():
     (out / "table_quality_slopes.tex").write_text(tex_table(qt.set_index("Quality metric")) + "\n")
     log("\n[table_quality_slopes] (paper: debt -1.25 [-2.32,0] 34%, smells -0.21 [-0.57,-0.04] 28%, cognitive -3.22 [-4.96,0] 34%, dup +0.15 [0,+0.63] 60%, n=47)")
     log(qt.round(3).to_string(index=False))
+
+    # 2b. quality levels (endpoint densities, no slope gates)
+    ql = quality_levels_table(data)
+    ql.to_csv(out / "table_quality_levels.csv", index=False)
+    (out / "table_quality_levels.tex").write_text(tex_table(ql.set_index("Quality metric")) + "\n")
+    log("[table_quality_levels] endpoint densities per kLoC (duplication as %), corpus filter only, no slope gates")
+    log(ql.round(3).to_string(index=False))
 
     # 3. growth accounting
     ratio_table, ind, indicator_table, ratios, levels, extremes = growth_accounting(data)
