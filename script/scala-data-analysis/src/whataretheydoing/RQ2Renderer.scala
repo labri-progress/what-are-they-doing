@@ -291,11 +291,13 @@ object RQ2Renderer {
           agentColors,
           agentUseLegendSeries,
           columns = entryCount,
-          fontSize = 36,
+          fontSize = 29,
           entryHeight = 42.0,
           padding = 2.0,
           hatchLabel = Some("no data"),
-          splitRows = true
+          splitRows = true,
+          symbolFontSize = 36,
+          entryGapFactor = 1.7
         )
       )
       println(s"Wrote agent-use legend to $legendPath")

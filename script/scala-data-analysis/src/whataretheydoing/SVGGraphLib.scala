@@ -1204,7 +1204,8 @@ ${renderLegend(layout, activeStackKeys(Vector(dummyPoint), stackOrder), colors, 
       padding: Double = 10.0,
       hatchLabel: Option[String] = None,
       splitRows: Boolean = false,
-      symbolFontSize: Int = -1
+      symbolFontSize: Int = -1,
+      entryGapFactor: Double = 0.25
   ): String = {
     // Symbol geometry can be sized independently of the label text, so shrinking the
     // type does not shrink the colour swatches.
@@ -1236,7 +1237,7 @@ ${renderLegend(layout, activeStackKeys(Vector(dummyPoint), stackOrder), colors, 
     // once the legend is scaled down to the text width.
     def textWidth(label: String): Double = label.map(advanceOf).sum * fontSize
 
-    val entryGap = fontSize * 0.25
+    val entryGap = fontSize * entryGapFactor
 
     def entryWidth(entry: LegendEntry): Double = textGap + textWidth(labelOf(entry))
 
