@@ -129,7 +129,7 @@ GitHub token. This is the path a reviewer follows to check a claim.
 | `analyze-activity-rhythm.py` | RQ1 | Densest 8h window, rest phase, weekend share, trajectory shape, episodes, dispersion |
 | `analyze-temporal-collapses.py` | RQ1 | Weekly activity collapses |
 | `analyze-repo-switching.py` | RQ1 | Concentration, switches, bouncebacks, sessions; also the `--export-all` producer of `data/temporal-spatial/` |
-| `analyze-work-schedule.py` | RQ1 | Office-hour, night, Saturday, weekend shares from Git author dates |
+| `analyze-work-schedule.py` | RQ1 | Office-hour, night, Saturday, weekend and `+0000` shares in author-local time. The default mode reads `local-hours.csv` and `commits.csv` (the paper's numbers); `--clones DIR` reads Git author dates from fresh clones instead and is Stage A |
 | `plot-hourly-local.py` | RQ1 | `paper/figures/temporal-spatial/hourly-local.pdf` |
 | `plot-temporal-spatial-shape.py` | RQ1 | `paper/figures/temporal-spatial/weekday-profile.pdf` |
 | `plot-switching.py` | RQ1 | The eight PDFs under `data/temporal-spatial/switching/plots/` |
