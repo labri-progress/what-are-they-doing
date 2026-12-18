@@ -8,6 +8,12 @@ week, or month, and compares:
 - embedded commit records stored in snapshot files
 - commit records with at least one agent signal
 
+Agent signals are not detected here: the weekly counts come from the Scala
+pipeline's per-developer export (figures/agent-harness-usage/agent-share/,
+`just agent-signal-rate`), so this figure uses the same detector, and the same
+70,977 signalled commits, as the rest of RQ2. That export is weekly, so the
+script only supports week buckets over whole weeks.
+
 Outputs:
 - a PNG figure
 - a text summary with correlation metrics
@@ -16,16 +22,15 @@ Outputs:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import re
-import sys
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from statistics import mean
-from typing import Any
 
 import matplotlib
 
@@ -35,9 +40,8 @@ from matplotlib.ticker import FuncFormatter
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "data"
-COMMITS_DIR = DATA_DIR / "commits"
 DEVELOPERS_FILE = REPO_ROOT / "developers.json"
-AGENTS_DIR = REPO_ROOT / "agent-mining" / "agents"
+AGENT_SHARE_DIR = REPO_ROOT / "figures" / "agent-harness-usage" / "agent-share"
 DEFAULT_OUTPUT = REPO_ROOT / "figures" / "agent-commit-coevolution.png"
 DEFAULT_SUMMARY = REPO_ROOT / "figures" / "agent-commit-coevolution.txt"
 DEFAULT_PER_DEVELOPER_OUTPUT = (
@@ -45,8 +49,6 @@ DEFAULT_PER_DEVELOPER_OUTPUT = (
 )
 SNAPSHOT_RE = re.compile(r"^(?P<handle>.+)-(?P<month>\d{4}-\d{2})(?:-\d+)?$")
 
-sys.path.insert(0, str(REPO_ROOT / "agent-mining"))
-from heuristic import load_heuristics, _match_pattern  # noqa: E402
 
 
 @dataclass
@@ -133,45 +135,18 @@ def load_developers() -> set[str]:
     return {entry["handle"] for entry in developers}
 
 
-def load_commit_detail(sha: str) -> dict[str, Any]:
-    path = COMMITS_DIR / f"{sha}.json"
-    if not path.exists():
-        return {"message": "", "files": []}
-    raw = json.loads(path.read_text())
-    if isinstance(raw, list):
-        return {"message": "", "files": raw}
-    return raw
-
-
-def match_files(heuristics_list: list[Any], changed_filenames: list[str]) -> bool:
-    for heuristic in heuristics_list:
-        for pattern in heuristic.files:
-            for filename in changed_filenames:
-                if _match_pattern(pattern, filename):
-                    return True
-    return False
-
-
-def detect_agents(
-    commit_item: dict[str, Any],
-    detail: dict[str, Any],
-    heuristics_by_agent: dict[str, list[Any]],
-) -> list[str]:
-    message = detail.get("message") or commit_item.get("commit", {}).get("message", "")
-    author = commit_item.get("commit", {}).get("author", {})
-    commit_author = f"{author.get('name', '')} <{author.get('email', '')}>"
-    filenames = [item.get("filename", "") for item in detail.get("files", [])]
-
-    matched: list[str] = []
-    for agent_name, heuristics_list in heuristics_by_agent.items():
-        for heuristic in heuristics_list:
-            if heuristic.match_commit(message, commit_author):
-                matched.append(agent_name)
-                break
-        else:
-            if filenames and match_files(heuristics_list, filenames):
-                matched.append(agent_name)
-    return matched
+def load_scala_weekly(handle: str) -> dict[date, tuple[int, int]]:
+    """Week start -> (unique commits, commits with a harness signal), from Scala."""
+    weekly: dict[date, tuple[int, int]] = {}
+    path = AGENT_SHARE_DIR / f"{handle}.csv"
+    with path.open(newline="", encoding="utf-8") as handle_file:
+        for row in csv.DictReader(handle_file):
+            try:
+                week = date.fromisoformat(row["week"])
+            except ValueError:
+                break  # summary rows (min, max, ...) follow a blank line
+            weekly[week] = (int(row["commits_total"]), int(row["commits_with_agent_signal"]))
+    return weekly
 
 
 def load_stats_by_developer(
@@ -183,8 +158,9 @@ def load_stats_by_developer(
     repository when a developer pushes it to both a fork and its upstream, and
     counting it twice inflates both the record total and the agent share.
     """
+    if granularity != "week":
+        raise SystemExit("Agent counts come from the weekly Scala export; use --granularity week.")
     tracked_handles = load_developers()
-    heuristics_by_agent = load_heuristics(str(AGENTS_DIR))
     per_developer: dict[str, defaultdict[date, PeriodStats]] = {}
     all_keys: set[date] = set()
     seen_shas: set[tuple[str, str]] = set()
@@ -222,12 +198,21 @@ def load_stats_by_developer(
                     continue
                 seen_shas.add((handle, sha))
                 period.commit_records += 1
-                detail = load_commit_detail(sha)
-                if detect_agents(commit, detail, heuristics_by_agent):
-                    period.agent_commit_records += 1
 
     if not all_keys:
         raise SystemExit("No snapshot data found for the selected range.")
+
+    for handle, periods in per_developer.items():
+        weekly = load_scala_weekly(handle)
+        for key, period in periods.items():
+            scala_total, scala_signal = weekly.get(key, (0, 0))
+            if scala_total != period.commit_records:
+                raise SystemExit(
+                    f"{handle} week {key}: {period.commit_records} commits here, "
+                    f"{scala_total} in the Scala export; rerun `just agent-signal-rate` "
+                    "or use whole weeks for --start/--end"
+                )
+            period.agent_commit_records = scala_signal
 
     period_keys = sorted(all_keys)
     # Densify: every developer gets an entry for every period, zero-filled.

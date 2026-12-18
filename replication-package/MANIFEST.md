@@ -141,7 +141,7 @@ GitHub token. This is the path a reviewer follows to check a claim.
 | File | Role |
 | --- | --- |
 | `detect-agents.py` | Applies the `agent-mining` heuristics to a monthly file |
-| `plot-agent-commit-coevolution.py`, `plot-agent-commit-coevolution-per-dev.py` | `figures/agent-commit-coevolution{,-per-developer}.png` and their two `.txt` summaries |
+| `plot-agent-commit-coevolution.py`, `plot-agent-commit-coevolution-per-dev.py` | `figures/agent-commit-coevolution{,-per-developer}.png` and their two `.txt` summaries. Weekly signal counts come from the Scala export `figures/agent-harness-usage/agent-share/` (2.5), so it runs after `just agent-signal-rate`. Run with `--granularity week --per-developer` |
 
 The RQ2 paper figures themselves are produced by the Scala pipeline, reported in 2.4.
 
@@ -194,6 +194,8 @@ Toolchain: `scala-cli`, JDK 26, and `rsvg-convert` for the SVG-to-PDF step in `a
 | `script/rq5_pipeline.py` | 1 | 22 KB | Named after the RQ's earlier number. Reads 1.6's snapshot table, applies the 125-to-55 corpus filter, and writes Table 2 (`tab:corpus-context`), Table 10 (`tab:quality-slopes`), Table 11 (`tab:quality-levels`), and Fig. 10 (`fig:growth-accounting`). Run from `script/` with `--csv ../data/code-quality/metrics_snapshots.csv --outdir out`. Needs `numpy`, `pandas`, `matplotlib` |
 | `script/out/` | 15 | 0.22 MB | The committed outputs of that run: three table fragments as `.tex` and `.csv`, the corpus and per-project CSVs, the growth figure as PDF and PNG, and `summary.txt`, which prints each headline number next to the paper's value. The `.tex` fragments are pasted into `paper.tex`, not `\input` |
 | `script/berciu_baseline_comparison.py` | 1 | 6 KB | The comparison with Berciu et al. in the Discussion. **Needs the network**: on first run it downloads three files from figshare article 26999296 into `script/data/berciu2026/`, which is gitignored. Also needs `openpyxl` |
+
+`paper/figures/agent-harness-usage/agent-commit-coevolution.png` is likewise a copy of `figures/agent-commit-coevolution.png`, which `plot-agent-commit-coevolution.py` writes; copy it after a rerun.
 
 `paper/figures/growth_accounting.pdf` is a hand-made copy of `script/out/figures/growth_accounting.pdf`:
 the pipeline writes only to `script/out/`, so after a rerun the figure has to be copied into
