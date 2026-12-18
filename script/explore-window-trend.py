@@ -375,6 +375,12 @@ def trend(handle: str) -> dict:
         "ts_lo_month": ts["lo"] * WEEKS_PER_MONTH,
         "ts_hi_month": ts["hi"] * WEEKS_PER_MONTH,
         "change": change,
+        # The paper's %/mo: the monthly slope over the fitted level at the
+        # midpoint of the developer's span (the mean of the fitted end levels,
+        # since the fit is a line).
+        "pct_per_month": 100 * ts["median"] * WEEKS_PER_MONTH
+        / ((ts_at(x_lo) + ts_at(x_hi)) / 2) if ts_at(x_lo) + ts_at(x_hi) > 0
+        else float("nan"),
         "ts_class": classify(change),
         "ts_excludes_zero": ts["lo"] > 0 or ts["hi"] < 0,
         "x_lo": x_lo,
@@ -583,14 +589,14 @@ def main() -> None:
 
     print(f"\n{'developer':19s} {'wks':>3s} "
           f"{'Theil-Sen':>10s} {'95% interval (residual block bootstrap)':>38s}"
-          f" {'excl 0':>7s} {'change':>7s} {'class':>9s}")
+          f" {'excl 0':>7s} {'change':>7s} {'%/mo':>6s} {'class':>9s}")
     for handle in ORDER:
         t = results[handle]
         print(f"{handle:19s} {len(t['span']):3d}"
               f" {t['ts_per_month']:+10,.1f}"
               f" [{t['ts_lo_month']:+9,.1f},{t['ts_hi_month']:+9,.1f}]"
               f" {'yes' if t['ts_excludes_zero'] else 'no':>7s}"
-              f" {t['change']:7.2f} {t['ts_class']:>9s}")
+              f" {t['change']:7.2f} {t['pct_per_month']:+6.1f} {t['ts_class']:>9s}")
 
     # The per-developer series are short and autocorrelated, so the sign of the
     # slope is the only output worth quoting.
@@ -602,6 +608,8 @@ def main() -> None:
     print(f"change is the fitted end level minus the fitted start level, over "
           f"the fitted median level; class uses the equivalent of a 2x / 0.5x "
           f"end-to-start band ({GROW_CHANGE:.2f} / {SHRINK_CHANGE:.2f})")
+    print(f"%/mo is the monthly slope in percent of the fitted level at the "
+          f"midpoint of the span (Table tab:rq1-shape)")
     print(f"the interval excludes zero for {len(excl)} of {len(ORDER)}: "
           f"{', '.join(excl)}")
 

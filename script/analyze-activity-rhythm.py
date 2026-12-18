@@ -89,7 +89,7 @@ import csv
 import json
 import math
 import statistics
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 # Pre-agent baselines, quoted from the sources rather than from our own Section 2.
 # Karyotakis et al. 2024 shares reproduce exactly from the replication package
@@ -257,13 +257,22 @@ def summarize(dev: str, stamps: list[datetime], quiet_threshold: float = 1.0,
 
 
 def load_repository_activity(path: str) -> dict[str, list[tuple[datetime, str]]]:
-    per: dict[str, list[tuple[datetime, str]]] = collections.defaultdict(list)
+    """Per developer, (UTC instant, repo) in commit order.
+
+    Matches `analyze-repo-switching.py --export-all`, which wrote the shipped
+    day_summary.csv: instants are converted to UTC, so a day is a UTC day even for
+    the 2,403 commits stamped -05:00 or -06:00, and commits sharing a timestamp are
+    ordered by SHA. Consumers rely on this order and must not re-sort by repo.
+    """
+    per: dict[str, list[tuple[datetime, str, str]]] = collections.defaultdict(list)
     with open(path, newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
-            per[row["developer"]].append(
-                (datetime.fromisoformat(row["committed_at_iso"]), row["repo"])
-            )
-    return per
+            stamp = datetime.fromisoformat(row["committed_at_iso"]).astimezone(timezone.utc)
+            per[row["developer"]].append((stamp, row["commit_sha"], row["repo"]))
+    return {
+        dev: [(stamp, repo) for stamp, _sha, repo in sorted(rows)]
+        for dev, rows in per.items()
+    }
 
 
 def load_sessions(path: str) -> dict[str, list[dict[str, str]]]:
@@ -311,13 +320,11 @@ def summarize_session_structure(
             return None
         return slot if moment <= spans[slot][1] else None
 
-    # Sort by (instant, repo). Commits from one developer can share a timestamp
-    # (4,993 collisions, up to 57 in one second), and a few carry -05:00 or -06:00
-    # rather than +00:00, so neither the ISO string nor the row order gives a
-    # well-defined sequence. Ordering by (instant, repo) is deterministic; the
-    # switch total then moves by under 0.1% across tie orders, while the within-
-    # session share reported below is stable to the percentage point.
-    ordered = sorted(items)
+    # Items arrive ordered by (UTC instant, SHA), the order of the shipped export.
+    # Commits from one developer can share a timestamp (4,993 collisions, up to 57
+    # in one second), so the tie order matters: it moves the switch total by under
+    # 0.1%, and it is what makes the per-day switch medians match day_summary.csv.
+    ordered = list(items)
     total = within = 0
     for (stamp_a, repo_a), (stamp_b, repo_b) in zip(ordered, ordered[1:]):
         if repo_a == repo_b:
@@ -566,7 +573,6 @@ def summarize_repositories(
 
     day_switches = []
     for seq in days.values():
-        seq.sort()
         day_switches.append(sum(1 for a, b in zip(seq, seq[1:]) if a[1] != b[1]))
     day_switches.sort()
 
@@ -773,6 +779,54 @@ def main() -> None:
         values = sorted(longest_quiet_run(hourly[dev], threshold) for dev in per)
         print(f"  < {threshold:>4.2f} x mean rate: median={values[len(values) // 2]:>2} h"
               f"  range={values[0]}-{values[-1]} h")
+
+    print()
+    print("daily volume: commits per active day (unique commits, UTC days)")
+    unique_days: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    seen_commits: set[tuple[str, str]] = set()
+    for row in rows:
+        key = (row["developer"], row["commit_sha"])
+        if key not in seen_commits:
+            seen_commits.add(key)
+            unique_days[row["developer"]][row["day_iso"]] += 1
+    daily_means = {dev: sum(c.values()) / len(c) for dev, c in unique_days.items()}
+    daily_medians = {dev: statistics.median(c.values()) for dev, c in unique_days.items()}
+    for dev in order:
+        print(f"  {dev:20} mean={daily_means[dev]:>7.2f}  median={daily_medians[dev]:>6}")
+    print(f"  median developer's mean: {statistics.median(daily_means.values()):.2f}, "
+          f"lowest mean: {min(daily_means.values()):.2f}")
+    print(f"  median developer's median: {statistics.median(daily_medians.values())}, "
+          f"lowest median: {min(daily_medians.values())}")
+
+    print()
+    print("repositories per active day, averaged per developer-week "
+          "(comparator: Vasilescu et al. 1.44 mean, 1.33 median)")
+    multi_weeks = {
+        (dev, w["iso_week"]) for dev, ws in weekly.items() for w in ws
+        if int(w["active_repos_ge2"]) >= 2
+    }
+    week_days: dict[tuple[str, str], dict[str, set[str]]] = collections.defaultdict(
+        lambda: collections.defaultdict(set))
+    for dev, items in activity.items():
+        for stamp, repo in items:
+            iso = stamp.date().isocalendar()
+            week_days[(dev, f"{iso.year}-{iso.week:02d}")][stamp.date().isoformat()].add(repo)
+    week_values = {key: statistics.mean(len(r) for r in days.values())
+                   for key, days in week_days.items()}
+    for label, keys in [("all developer-weeks", list(week_values)),
+                        ("multi-repository weeks", [k for k in week_values if k in multi_weeks])]:
+        values = [week_values[k] for k in keys]
+        print(f"  {label:24} n={len(values):>3}  mean={statistics.mean(values):.2f}  "
+              f"median={statistics.median(values)}  max={max(values):.2f}")
+
+    print()
+    print("sessions longer than 40 hours (30-minute-gap sessions)")
+    for dev, rows_s in sessions.items():
+        for row in rows_s:
+            minutes = float(row["duration_minutes"])
+            if minutes > 40 * 60:
+                print(f"  {dev:20} start={row['start_iso']}  {minutes / 60:.1f} h  "
+                      f"commits={row['commits_in_session']}  repos={row['unique_repos_in_session']}")
 
     print()
     print("cohort medians")
