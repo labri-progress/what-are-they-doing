@@ -135,6 +135,7 @@ GitHub token. This is the path a reviewer follows to check a claim.
 | `plot-switching.py` | RQ1 | The eight PDFs under `data/temporal-spatial/switching/plots/` |
 | `plot-commits-over-time-separate.py` | RQ1 | `figures/commits-over-time-separate.png`, used in the dataset README |
 | `plot-cumulative-growth.py` | RQ1 | `figures/cumulative-growth-analysis.{png,txt}` |
+| `plot-aggregate-commits.py` | RQ1 | `figures/aggregate-commits-over-time.png`, used in the dataset README |
 
 ### 2.2 RQ2 analysis
 
@@ -201,7 +202,7 @@ Toolchain: `scala-cli`, JDK 26, and `rsvg-convert` for the SVG-to-PDF step in `a
 the pipeline writes only to `script/out/`, so after a rerun the figure has to be copied into
 `paper/figures/`.
 
-Stage B total: 24 root scripts (325 KB) plus 2.4, 2.5, and `script/out/`.
+Stage B total: 25 root scripts (328 KB) plus 2.4, 2.5, and `script/out/`.
 
 ## 3. Stage A scripts: regenerate the dataset (optional)
 
@@ -283,10 +284,10 @@ regenerable. Figures that no script can regenerate are excluded, see Section 5.
 | Path | Files | Size | Written by |
 | --- | ---: | ---: | --- |
 | `figures/` root, non-orphan files | 9 | 1.1 MB | `agent-commit-coevolution{,-per-developer}.png` and their two `.txt` summaries from 2.2; `aggregate-commits-over-time.png` from `plot-aggregate-commits.py`; `commits-over-time-separate.png` from 2.1; `cumulative-growth-analysis.{png,txt}` from 2.1; `zenodo-dataset-summary.md` from `summarize-dataset.py` |
-| `figures/agent-harness-usage/**` | 132 | 1.42 MB | The Scala pipeline, `Justfile` targets `commit-types-by-agent-figs-log` (Fig. 6), `agents-by-commit-type-colored-tables` (Fig. 7), `weekly-plots` (Fig. 5), and `harness-weighted-frequency-figs` (Fig. 4). SVG sources plus the per-developer and aggregate CSVs under `csv/`, `agent-share/` (written by `agent-signal-rate`), `commit-types/`. The June 2026 `agent-signal-rate/` CSVs and their `analysis.xlsx` were deleted: `agent-share/` supersedes them and is what the paper's weekly harness-rate statistics use. The superseded `agent-share-weekly-*`, `agents-by-commit-type-*` (aggregate and per-type), and `commit-types-agent-*` panels were deleted along with the `Justfile` targets that emitted them, so what remains maps one-to-one onto the figures the draft includes. |
+| `figures/agent-harness-usage/**` | 117 | 1.15 MB | The Scala pipeline, `Justfile` targets `commit-types-by-agent-figs-log` (Fig. 6), `agents-by-commit-type-colored-tables` (Fig. 7), `weekly-plots` (Fig. 5), and `harness-weighted-frequency-figs` (Fig. 4). SVG sources plus the per-developer and aggregate CSVs under `csv/`, `agent-share/` (written by `agent-signal-rate`), `commit-types/`. The June 2026 `agent-signal-rate/` CSVs and their `analysis.xlsx` were deleted: `agent-share/` supersedes them and is what the paper's weekly harness-rate statistics use. The superseded `agent-share-weekly-*`, `agents-by-commit-type-*` (aggregate and per-type), and `commit-types-agent-*` panels were deleted along with the `Justfile` targets that emitted them, so what remains maps one-to-one onto the figures the draft includes. |
 | `figures/explore-monthly-slope/`, `figures/explore-window-trend/` | 6 | 2.4 MB | `explore-monthly-slope.py` and `explore-window-trend.py` |
 
-`figures/` on disk: 181 files, 7.21 MB. Included: 147 files, 5.25 MB. Excluded as unregenerable:
+`figures/` on disk: 166 files, 6.88 MB. Included: 132 files, 4.92 MB. Excluded as unregenerable:
 34 files, 1.96 MB (Section 5).
 
 ### 4.3 Heuristics library (submodule)
@@ -346,9 +347,9 @@ Do **not** include `paper/implications.tex`: it is not `\input` by `paper.tex`, 
 
 | Variant | Files | Size |
 | --- | ---: | ---: |
-| Full, with `data/commits/` | 148,322 | 4,645 MB |
-| Without `data/commits/`, everything else included | 1,735 | 848 MB |
-| Minimal: no monthly JSON either, derived CSVs and figures only | 1,662 | 104 MB |
+| Full, with `data/commits/` | 148,309 | 4,646 MB |
+| Without `data/commits/`, everything else included | 1,722 | 849 MB |
+| Minimal: no monthly JSON either, derived CSVs and figures only | 1,649 | 105 MB |
 
 All three are measured. The 146,587-file commit cache accounts for 3,798 MB of the full variant; the
 73 monthly JSON files account for 743 MB of the other two. Every variant includes the 28.3 MB of
@@ -361,6 +362,8 @@ are rebuilt from the section lists and reconcile with the per-section subtotals.
 the draft of 2026-12-10 because 88 superseded figure files were deleted from `figures/` in the same
 pass, and the seven untracked `data/commit-characteristics` exports were dropped when the notebook
 gained the `WRITE_EXPORTS` flag that now suppresses them by default.
+
+The replication fixes of 2026-12-18 removed 15 superseded RQ2 files (`agent-signal-rate/` and the `agent-share-weekly-*` SVGs), added `count-repositories.py` and `data/repositories/redirects.csv`, and corrected the clippy report size, which had been measured as compressed git objects (0.27 MB) rather than files (1.17 MB). Net: 13 files fewer and 0.6 MB more in every variant.
 
 The RQ4 data and pipeline (1.6 and 2.7, 1,276 files, 2.55 MB) raised every variant on 2026-12-16.
 Most of the added files are the 1,238 per-run clippy CSVs. The same update lowered the paper figures
