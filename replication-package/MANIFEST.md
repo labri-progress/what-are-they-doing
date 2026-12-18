@@ -86,6 +86,7 @@ a paper figure directory. It duplicates nothing in `figures/`.
 | `developers.json` | 10 KB | The developer registry: handle plus the enumerated repository list per developer. Union of 260 repositories. Consumed by almost every script. The entries of clubanderson and steveyegge are empty: they were added later and enumerated by their own collectors, which store the list in the `repos` key of their monthly files (100 and 7 repositories, the values in Table `tab:devs`). |
 | `README.md` | 17 KB | Identification protocol: sources, four-step workflow, inclusion criteria. **Needs correction**, see `README.md` gaps. |
 | `false-positives/khipp.md`, `false-positives/nekomeowww.md` | 3 KB | Candidates inspected and rejected. The paper cites these in Section 3.1. |
+| `data/repositories/redirects.csv` | 23 KB | Every recorded repository name and the name GitHub resolved it to on 2026-12-18 (or `NOT_FOUND`). Input of `count-repositories.py`, which merges renamed and transferred repositories |
 | `BLOGS.md` | 0.2 KB | Pointer list of the studied developers' blogs. Optional; include for completeness. |
 
 ### 1.5 Per-developer analysis notes
@@ -181,6 +182,7 @@ Toolchain: `scala-cli`, JDK 26, and `rsvg-convert` for the SVG-to-PDF step in `a
 | File | Role |
 | --- | --- |
 | `summarize-dataset.py` | Regenerates `figures/zenodo-dataset-summary.md`, the source of Table `tab:devs`. Counts each SHA once per developer and takes harness shares from the Scala export `figures/agent-harness-usage/csv/agent-harness-distribution.csv` (2.5), so it must run after that export |
+| `count-repositories.py` | Repository count of Section 3 (455 names, 454 case-folded, 443 after merging renames and transfers). `--resolve` rebuilds `data/repositories/redirects.csv` with the `gh` CLI and is Stage A |
 | `test-switching.py` | Assertion-based tests for `analyze-repo-switching.py` helpers |
 | `explore-monthly-slope.py`, `explore-window-trend.py` | Theil-Sen overlays; not paper figures, but cheap to include and they explain the trend numbers |
 | `top10-projects-dec2025.py` | One-off repository ranking; optional |
