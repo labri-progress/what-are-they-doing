@@ -172,7 +172,7 @@ Directory total: 6 files, 32.3 MB, of which 28.3 MB is the two shipped record fi
 | --- | ---: | ---: | --- |
 | `script/scala-data-analysis/src/whataretheydoing/**/*.scala` | 14 | 0.3 MB | Includes `HeuristicMatcherTest.scala` |
 | `script/scala-data-analysis/project.scala`, `project-local.scala` | 2 | 6 KB | Scala 3.8.3, JDK 26 |
-| `script/scala-data-analysis/Justfile` | 1 | 4 KB | Every entry point: `weekly-plots`, `commit-type`, `agent-share-weekly`, `agent-harness-pdfs`, and 20 more |
+| `script/scala-data-analysis/Justfile` | 1 | 4 KB | Every entry point. The paper's RQ2 inputs: `weekly-plots` (Fig. 5), `harness-weighted-frequency` and `harness-weighted-frequency-figs` (Fig. 4), `commit-types-by-agent-figs-log` (Fig. 6), `agents-by-commit-type-colored-tables` (Fig. 7), `agent-signal-rate` (the weekly `agent-share/` CSVs), `agent-harness-distribution`, and `agent-harness-pdfs` |
 | `script/scala-data-analysis/.scalafmt.conf`, `.scalafix.conf`, `.editorconfig`, `.gitignore` | 4 | 1 KB | Tooling config |
 
 Toolchain: `scala-cli`, JDK 26, and `rsvg-convert` for the SVG-to-PDF step in `agent-harness-pdfs`.
@@ -283,7 +283,7 @@ regenerable. Figures that no script can regenerate are excluded, see Section 5.
 | Path | Files | Size | Written by |
 | --- | ---: | ---: | --- |
 | `figures/` root, non-orphan files | 9 | 1.1 MB | `agent-commit-coevolution{,-per-developer}.png` and their two `.txt` summaries from 2.2; `aggregate-commits-over-time.png` from `plot-aggregate-commits.py`; `commits-over-time-separate.png` from 2.1; `cumulative-growth-analysis.{png,txt}` from 2.1; `zenodo-dataset-summary.md` from `summarize-dataset.py` |
-| `figures/agent-harness-usage/**` | 132 | 1.42 MB | The Scala pipeline, `Justfile` targets `commit-types-by-agent-figs-log` (Fig. 6), `agents-by-commit-type-colored-tables` (Fig. 7), `agent-use` panels (Fig. 5), and `harness-weighted-frequency-figs` (Fig. 4). SVG sources plus the per-developer and aggregate CSVs under `csv/`, `agent-signal-rate/`, `agent-share/`, `commit-types/`. The superseded `agent-share-weekly-*`, `agents-by-commit-type-*` (aggregate and per-type), and `commit-types-agent-*` panels were deleted along with the `Justfile` targets that emitted them, so what remains maps one-to-one onto the figures the draft includes. |
+| `figures/agent-harness-usage/**` | 132 | 1.42 MB | The Scala pipeline, `Justfile` targets `commit-types-by-agent-figs-log` (Fig. 6), `agents-by-commit-type-colored-tables` (Fig. 7), `weekly-plots` (Fig. 5), and `harness-weighted-frequency-figs` (Fig. 4). SVG sources plus the per-developer and aggregate CSVs under `csv/`, `agent-share/` (written by `agent-signal-rate`), `commit-types/`. The June 2026 `agent-signal-rate/` CSVs and their `analysis.xlsx` were deleted: `agent-share/` supersedes them and is what the paper's weekly harness-rate statistics use. The superseded `agent-share-weekly-*`, `agents-by-commit-type-*` (aggregate and per-type), and `commit-types-agent-*` panels were deleted along with the `Justfile` targets that emitted them, so what remains maps one-to-one onto the figures the draft includes. |
 | `figures/explore-monthly-slope/`, `figures/explore-window-trend/` | 6 | 2.4 MB | `explore-monthly-slope.py` and `explore-window-trend.py` |
 
 `figures/` on disk: 181 files, 7.21 MB. Included: 147 files, 5.25 MB. Excluded as unregenerable:
