@@ -10,7 +10,7 @@ Reads ONLY the flattened CSV produced by build_metrics_csv.py and writes:
   out/table_corpus_context.csv/.tex  paper Table tab:corpus-context
   out/slope_records.csv              one row per project x metric (accumulation arm)
   out/table_quality_slopes.csv/.tex  paper Table tab:quality-slopes
-  out/table_quality_levels.csv/.tex  levels companion to tab:quality-slopes
+  out/table_quality_levels.csv/.tex  paper Table tab:quality-density
                                      (endpoint densities, corpus filter only, no gates)
   out/growth_accounting_ratios.csv   export behind Fig. fig:growth-accounting
   out/growth_indicator_table.csv     pooled first/last indicator table
@@ -23,7 +23,7 @@ Usage:
 
 Knobs are copied from slope_analysis.ipynb (cell slope-03/05/09/11) and
 growth_structure_analysis.ipynb (cell growth-02/04/16), except MIN_SPAN_DAYS,
-deliberately lowered 60 -> 50 (verdict-invariant; see levels-vs-slopes.md).
+lowered from the notebooks' 60 days to the paper's 50 (no slope verdict changes).
 """
 import argparse
 import math
@@ -40,10 +40,9 @@ MIN_PROJECT_LINES = 10_000   # NCLOC excl. .html/.css, last report
 MAX_HTML_CSS_PCT = 10        # % NCLOC in .html/.css, last report
 MIN_ACTIVITY_DAYS = 30       # first -> last report span
 MIN_SNAPSHOTS = 8            # accumulation arm: min snapshots per project
-MIN_SPAN_DAYS = 50           # accumulation arm: min observation span (days); was 60 in
-                             # the notebooks/paper -- lowered to 50 (sensitivity: no
-                             # verdict changes vs 60; only adds mavam-pi-web-providers,
-                             # beads_viewer_rust, sqlmodel_rust -- see levels-vs-slopes.md)
+MIN_SPAN_DAYS = 50           # accumulation arm: min observation span (days), the paper's
+                             # gate; the notebooks used 60, which changes no verdict and
+                             # drops mavam-pi-web-providers, beads_viewer_rust, sqlmodel_rust
 MIN_LOG2_RANGE = 1.0         # accumulation arm: lines-added counter must >= double
 ENDPOINT_SNAPS = 3           # growth endpoints: median of first/last N valid snapshots
 X_CAP = 30.0                 # growth figure: clip ratios at x30
@@ -238,7 +237,7 @@ def quality_slopes_table(records):
 
 
 def quality_levels_table(data):
-    """Levels companion to tab:quality-slopes (levels-vs-slopes.md section 2):
+    """tab:quality-density, the levels companion to tab:quality-slopes:
     per metric, across ALL corpus projects (no slope gates -- two endpoint
     levels need no runway), the median level at first/last observation and the
     median last/first ratio. Levels use the same per-kLoC normalization as the
@@ -434,7 +433,7 @@ def main():
     qt = quality_slopes_table(records)
     qt.to_csv(out / "table_quality_slopes.csv", index=False)
     (out / "table_quality_slopes.tex").write_text(tex_table(qt.set_index("Quality metric")) + "\n")
-    log("\n[table_quality_slopes] (paper: debt -1.25 [-2.32,0] 34%, smells -0.21 [-0.57,-0.04] 28%, cognitive -3.22 [-4.96,0] 34%, dup +0.15 [0,+0.63] 60%, n=47)")
+    log("\n[table_quality_slopes] (paper: debt -1.30 [-2.56,0] 33%, smells -0.24 [-0.71,-0.08] 24% n=42, cognitive -3.63 [-5.73,0] 33%, dup +0.15 [0,+0.63] 58%, n=48)")
     log(qt.round(3).to_string(index=False))
 
     # 2b. quality levels (endpoint densities, no slope gates)

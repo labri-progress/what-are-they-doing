@@ -105,11 +105,11 @@ The paper cites these as "per-developer analysis notes ... shipped with the data
 | Path | Files | Size | Notes |
 | --- | ---: | ---: | --- |
 | `data/code-quality/metrics_snapshots.csv` | 1 | 2.0 MB | 3,449 per-commit-day SonarQube CE v10.3 snapshots of 125 projects, 92 columns: the original metrics plus the merged clippy correction. The only input of the RQ4 pipeline (2.7) |
-| `data/code-quality/clippy_reports/` | 1,240 | 0.27 MB | The clippy re-run: `index.csv` (1,594 runs over 35 Rust projects), its `README.md`, and one Issues CSV per successful run under `csv/` |
+| `data/code-quality/clippy_reports/` | 1,240 | 1.17 MB | The clippy re-run: `index.csv` (1,594 runs over 35 Rust projects), its `README.md`, and one Issues CSV per successful run under `csv/` |
 | `data/code-quality/clippy-rerun/` | 16 | 0.09 MB | The scripts that produced the re-run, plus `REPORT.md` and two project lists (3.5) |
 | `data/code-quality/build_metrics_csv.py`, `README.md` | 2 | 31 KB | The merge script that built the snapshot table (3.5), and the directory README |
 
-Directory total: 1,259 files, 2.3 MB. The file count is high because the clippy re-run keeps one
+Directory total: 1,259 files, 3.3 MB. The file count is high because the clippy re-run keeps one
 small CSV per run.
 
 The snapshot table starts after two steps that are not shipped. The raw SonarQube workbooks
@@ -191,7 +191,7 @@ Toolchain: `scala-cli`, JDK 26, and `rsvg-convert` for the SVG-to-PDF step in `a
 
 | Path | Files | Size | Notes |
 | --- | ---: | ---: | --- |
-| `script/rq5_pipeline.py` | 1 | 22 KB | Named after the RQ's earlier number. Reads 1.6's snapshot table, applies the 125-to-55 corpus filter, and writes Table 2 (`tab:corpus-context`), Table 10 (`tab:quality-slopes`), Table 11 (`tab:quality-levels`), and Fig. 10 (`fig:growth-accounting`). Run from `script/` with `--csv ../data/code-quality/metrics_snapshots.csv --outdir out`. Needs `numpy`, `pandas`, `matplotlib` |
+| `script/rq5_pipeline.py` | 1 | 22 KB | Named after the RQ's earlier number. Reads 1.6's snapshot table, applies the 125-to-55 corpus filter, and writes Table 2 (`tab:corpus-context`), Table 10 (`tab:quality-density`, from `table_quality_levels`), Table 11 (`tab:quality-slopes`), and Fig. 10 (`fig:growth-accounting`). Run from `script/` with `--csv ../data/code-quality/metrics_snapshots.csv --outdir out`. Needs `numpy`, `pandas`, `matplotlib` |
 | `script/out/` | 15 | 0.22 MB | The committed outputs of that run: three table fragments as `.tex` and `.csv`, the corpus and per-project CSVs, the growth figure as PDF and PNG, and `summary.txt`, which prints each headline number next to the paper's value. The `.tex` fragments are pasted into `paper.tex`, not `\input` |
 | `script/berciu_baseline_comparison.py` | 1 | 6 KB | The comparison with Berciu et al. in the Discussion. **Needs the network**: on first run it downloads three files from figshare article 26999296 into `script/data/berciu2026/`, which is gitignored. Also needs `openpyxl` |
 
