@@ -3,9 +3,9 @@
 Planning directory for the artifact that accompanies
 `What Are They Doing?! A Commit-Level Study of Hyperactive AI-Augmented Developers on GitHub`.
 
-**Status: built, not yet published.** This directory holds the manifest and the decisions behind it.
-The channel is Zenodo, as two archives (below), built from commit `fd2c423` into draft deposition
-25485975, whose reserved DOI is 10.5281/zenodo.25485975.
+**Status: published.** This directory holds the manifest and the decisions behind it.
+The channel is Zenodo, as two archives (below), built from commit `fd2c423` and published on
+2026-12-21 as [10.5281/zenodo.25485975](https://doi.org/10.5281/zenodo.25485975) (concept DOI 10.5281/zenodo.25485974).
 
 The paper promises, in the introduction and in Section 3.1, "the complete dataset, collection and
 analysis scripts, per-developer analysis notes, and documented false positives". That promise now
@@ -123,10 +123,6 @@ products, dead artifacts), packed as two archives: the package without `data/com
 itself is described in `paper/zenodo/README.md`.
 
 ## Known gaps
-
-Blocking, must be fixed before submission:
-
-- **The DOI resolves only once the draft is published.** The paper's `\datasetURL` already cites it.
 
 Deferred:
 

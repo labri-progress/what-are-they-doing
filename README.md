@@ -6,6 +6,8 @@ The goal of this dataset is to enable studies of AI-augmented software engineeri
 
 This dataset has been produced at the Bellairs'26 Workshop on Continuous Software Engineering.
 
+Archived version cited by the paper: [10.5281/zenodo.25485975](https://doi.org/10.5281/zenodo.25485975).
+
 ---
 
 ## Data Collection Methodology
