@@ -1,4 +1,4 @@
-# What are they doing? A Commit-Level Dataset of Hyperactive AI-augmented Developers on GitHub 
+# What are they doing?! A Commit-Level Dataset of Hyperactive AI-augmented Developers on GitHub 
 
 This dataset captures the commit activity of a curated set of highly active, agentic software developers on GitHub. For each developer, it provides full commit metadata and daily commit counts spanning the months around the agentic coding explosion.
 

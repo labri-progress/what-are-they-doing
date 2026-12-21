@@ -1,7 +1,7 @@
 # Replication package: assembly plan
 
 Planning directory for the artifact that accompanies
-`What Are They Doing? A Commit-Level Study of Hyperactive AI-Augmented Developers on GitHub`.
+`What Are They Doing?! A Commit-Level Study of Hyperactive AI-Augmented Developers on GitHub`.
 
 **Status: nothing is shipped yet.** This directory holds the manifest and the decisions behind it.
 The channel is Zenodo, as two archives (below); no archive has been built and no DOI reserved yet.
