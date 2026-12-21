@@ -7,8 +7,9 @@ the same dataset lineage:
 2. `metadata-arxiv.json`: a new version of the same record (Zenodo "New version"), cited by the arXiv
    preprint.
 
-The EMSE version is deposition 25485975, DOI `10.5281/zenodo.25485975` (reserved on the draft;
-it resolves once the draft is published), built from dataset commit `fd2c423`.
+The EMSE version is record 25485975, DOI `10.5281/zenodo.25485975`, published on 2026-12-21 from
+dataset commit `fd2c423`; its concept DOI is `10.5281/zenodo.25485974`. Its build files stay in
+`tiramisu:~/wat-zenodo-build` until the paper is accepted.
 
 The paper prints the DOI through `\datasetURL` (top of `paper.tex`): set it to the EMSE version's DOI
 for the submission build and to the arXiv version's DOI for the arXiv build.
