@@ -14,9 +14,12 @@ for the submission build and to the arXiv version's DOI for the arXiv build.
 
 - Set `version` in both files to the dataset commit the archives are built from. The creators
   follow the author order of the email of 2026-12-17 ("paper what-are-they-doing").
-- Build the archives from the manifest (`replication-package/MANIFEST.md`). Zenodo takes at most 100
-  files per record, so upload archives, not the tree: the package without `data/commits/`
-  (848 MB) and `data/commits/` as its own archive (3.8 GB, 146,587 files).
+- Build the archives with `build-archives.py COMMIT OUTDIR` (on a server: it clones the 1 GB
+  repository). Zenodo takes at most 100 files per record, so it uploads archives, not the tree: the
+  package without `data/commits/` (1,726 files) and `data/commits/` as its own archive (146,587
+  files), both under one top directory so they extract into one tree. Its exclusions are section 5
+  of the dataset's `replication-package/MANIFEST.md`, plus the paper's writing tooling;
+  `--list-only` prints the counts without building.
 
 ## Depositing (Zenodo REST API)
 
