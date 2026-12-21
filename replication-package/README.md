@@ -4,7 +4,7 @@ Planning directory for the artifact that accompanies
 `What Are They Doing? A Commit-Level Study of Hyperactive AI-Augmented Developers on GitHub`.
 
 **Status: nothing is shipped yet.** This directory holds the manifest and the decisions behind it.
-No package has been built, no DOI reserved, no distribution channel chosen.
+The channel is Zenodo, as two archives (below); no archive has been built and no DOI reserved yet.
 
 The paper promises, in the introduction and in Section 3.1, "the complete dataset, collection and
 analysis scripts, per-developer analysis notes, and documented false positives". That promise now
@@ -95,7 +95,7 @@ Without it the package is 848 MB in 1,735 files, which fits in a git repository.
 package is 4.6 GB in 148,322 files, which does not fit comfortably in git, in Zenodo's web upload,
 or in a single reviewer's patience for a clone.
 
-Three ways out, none chosen yet:
+Three ways out; the first is chosen, and `data/commits/` also stays in git:
 
 1. **Zenodo tarball.** Git keeps everything else plus a download script and checksums. Reviewers who
    want to run RQ3, or the Stage A audit, fetch 3.8 GB once.
@@ -112,31 +112,27 @@ skipped when the Git records are preferred, otherwise the analysis frame is empt
 one-line change to the notebook, and worth making regardless, because it makes the Git
 recomputation a genuine alternative source rather than a patch on top of the cached one.
 
-## Assembly procedure (when the channel is decided)
+## Assembly procedure
 
 The manifest lists paths relative to the repository root, so assembly is a copy of the listed entries
-into a clean directory, followed by four edits:
-
-1. Replace `README.md` with a package-specific version. The current one is the dataset README and
-   describes only `data/`; the package needs install and run instructions for all three toolchains,
-   and a short "Stage B first" note so a reviewer does not start with the collection scripts.
-2. Add `CITATION.cff`.
-3. Add a top-level dependency manifest for the Python scripts. See gaps.
-4. Drop the entries listed under "Excluded" in the manifest, all of which are working files, build
-   products, or dead artifacts.
+of one commit into a clean directory, minus the entries listed under "Excluded" (working files, build
+products, dead artifacts), packed as two archives: the package without `data/commits/`, and
+`data/commits/` alone. The top-level `README.md` carries the install and run instructions and the
+"Stage B first" note; `requirements.txt` pins the Python dependencies of `script/`. The deposit
+itself is described in `paper/zenodo/README.md`.
 
 ## Known gaps
 
 Blocking, must be fixed before submission:
 
-- **No `CITATION.cff` and no DOI.** Both replication URLs in the paper point at the GitHub repository
-  only. `paper/review-checklist.md` item B3 records this.
-- **No dependency manifest for the top-level scripts.** They import `keyring`, `requests`,
-  `matplotlib`, `numpy`, and `pandas`, none of which is pinned anywhere. Only
-  `script/git-statistics/pyproject.toml` and `script/github-sourcing/requirements.txt` exist.
-- **`data/commits/` distribution channel.** See above.
+- **No DOI.** Both replication URLs in the paper (`\datasetURL`) point at the GitHub repository until
+  the Zenodo deposit exists.
 
-Not blocking, but the package README has to state them:
+Deferred:
+
+- **No `CITATION.cff`.** It is added once the arXiv preprint exists, so that it can cite it.
+
+Stated in the top-level `README.md` ("Limits"):
 
 - **RQ4 starts from the snapshot table.** The raw SonarQube scans and the solo-authorship selection
   are not shipped, see [RQ4](#rq4-code-quality-and-growth).

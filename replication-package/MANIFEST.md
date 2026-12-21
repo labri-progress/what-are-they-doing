@@ -26,7 +26,7 @@ Stage-A-only because they rebuild shipped data rather than measuring it:
 `calculate-from-git.py` (rebuilds the two gzipped RQ3 records from `git diff-tree`).
 
 The one component both stages need is `data/commits/` (1.2): Stage A writes and audits it, Stage B
-filters on it. Its distribution channel is the largest open question in this plan.
+filters on it. It ships as its own Zenodo archive.
 
 ## 1. Shipped dataset (Stage B input)
 
@@ -43,7 +43,7 @@ This is the primary artifact. Each file holds `developer`, `month`, `repos`, and
 
 | Path | Files | Size | Notes |
 | --- | ---: | ---: | --- |
-| `data/commits/{sha}.json` | 146,587 | 3,797.8 MB | **Channel unresolved.** Required by both stages: Stage A writes it (`collect-individual-commits.py`) and audits it (`calculate-from-git.py --scope all`), Stage B's notebook keeps only commits that have an entry here. |
+| `data/commits/{sha}.json` | 146,587 | 3,797.8 MB | Ships as its own Zenodo archive. Required by both stages: Stage A writes it (`collect-individual-commits.py`) and audits it (`calculate-from-git.py --scope all`), Stage B's notebook keeps only commits that have an entry here. |
 
 ### 1.3 Derived tables
 
@@ -326,7 +326,7 @@ Do **not** include `paper/implications.tex`: it is not `\input` by `paper.tex`, 
 
 | Path | Size | Reason |
 | --- | ---: | --- |
-| `data/commits/` | 3.8 GB | Not yet decided; listed under Shipped dataset in 1.2 |
+| `data/commits/` | 3.8 GB | Not excluded: the second Zenodo archive, see 1.2 |
 | `interviews/` | 1.2 MB tracked, 703 MB on disk | Excluded entirely by decision. The two `.mp4` files are already gitignored. **The Discussion quotes these transcripts**, so this exclusion has a cost |
 | `data/projects/` | 0.1 MB | The two AI-intensive project lists. Their own README says they belong to the "Agentic Much?" study, and nothing here consumes them |
 | `figures/` orphans | 1.96 MB | 34 files that no script writes and no document references: 27 `*-intraday|timeframe|weekdays.pdf` per-developer triplets and 7 `rq1-*.png`. **Superseded and unregenerable**, so they are dropped rather than shipped as dead weight |

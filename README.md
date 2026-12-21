@@ -71,12 +71,14 @@ Notes about inspected developers who appeared to be agent-supported but did not 
 | --- | --- |
 | Observation window | 2025-09-01 to 2026-04-30 |
 | Developers | 9 |
-| Repositories | 455 |
-| Commits | 146,940 |
-| Commits with a detectable agent-harness signal | 48.3% |
-| Most frequent harness | claude_code (69,127 commits) |
+| Repositories | 443 (455 names before merging renamed and transferred repositories) |
+| Commits | 146,587 |
+| Commits with a detectable agent-harness signal | 48.4% (70,977) |
+| Most frequent harness | claude_code (67,358 commits) |
 
-These figures are those of the paper (`paper/`), which reports the per-developer breakdown.
+`script/summarize-dataset.py` writes these figures, with the per-developer breakdown, to
+[`figures/zenodo-dataset-summary.md`](figures/zenodo-dataset-summary.md); `script/count-repositories.py`
+counts the repositories.
 
 ### Commits Over Time
 
@@ -111,6 +113,55 @@ Each file contains:
   - `total_count` — number of commits that day
   - `sampled` — number of commits with full metadata fetched
   - `commits` — list of raw GitHub API commit objects
+
+---
+
+## Reproducing the paper
+
+Start with the analysis (Stage B): it reads only the files of this repository, needs no network and
+no GitHub token, and produces every table and figure of the paper. Regenerating the dataset itself
+from GitHub (Stage A, the collection scripts below) takes days of API time and is never needed to
+check a number. [`replication-package/MANIFEST.md`](replication-package/MANIFEST.md) lists every
+script of each stage and what it writes.
+
+Clone with the submodule, which holds the agent-detection heuristics:
+
+```bash
+git clone --recurse-submodules https://github.com/labri-progress/what-are-they-doing.git
+```
+
+### Toolchains
+
+| Part | Toolchain | Setup |
+| --- | --- | --- |
+| Scripts in `script/` (RQ1, RQ4) | Python 3.14 | `uv venv -p 3.14 && uv pip install -r requirements.txt` |
+| RQ3 notebook `script/git-statistics/` | Python 3.14, uv | `cd script/git-statistics && uv sync` |
+| RQ2 pipeline `script/scala-data-analysis/` | `scala-cli`, JDK 26, `just`, `rsvg-convert` | none; `just` targets fetch the Scala dependencies |
+| Paper `paper/` | TeX Live with `latexmk` | `cd paper && make` |
+
+The pins in `requirements.txt` are reconstructed, not recorded: the versions used for the paper were
+not written down (see the file's header). The RQ4 pipeline reproduces its committed `summary.txt`
+byte for byte with them.
+
+### Per research question
+
+| RQ | Command | Output |
+| --- | --- | --- |
+| RQ1 work patterns | `python script/analyze-activity-rhythm.py`, `python script/analyze-work-schedule.py`, `python script/analyze-repo-switching.py developers.json --export-all`, then the `plot-*.py` scripts | console reports, `data/temporal-spatial/`, `paper/figures/temporal-spatial/` |
+| RQ2 harness usage | in `script/scala-data-analysis/`: `just harness-weighted-frequency harness-weighted-frequency-figs weekly-plots commit-types-by-agent-figs-log agents-by-commit-type-colored-tables agent-signal-rate agent-harness-distribution agent-harness-pdfs` | `figures/agent-harness-usage/` |
+| RQ3 commit characteristics | `cd script/git-statistics && uv run jupyter lab git-statistics.ipynb`, run all cells | tables and figures inline; `data/commit-characteristics/` with `WRITE_EXPORTS = True` |
+| RQ4 code quality and growth | `cd script && python rq5_pipeline.py --csv ../data/code-quality/metrics_snapshots.csv --outdir out` | `script/out/`, whose `summary.txt` prints each number next to the paper's |
+
+### Limits
+
+- **RQ4 starts from the snapshot table.** `data/code-quality/metrics_snapshots.csv` merges the
+  SonarQube scans and the clippy re-run of 125 projects. The raw SonarQube workbooks (about 4.8 GB)
+  are not shipped, so `data/code-quality/build_metrics_csv.py`, which built the table, cannot be
+  rerun from this repository, and no committed script applies the solo-authorship rule that selected
+  the 125 projects. Every RQ4 number reproduces from the table.
+- **The Berciu comparison needs the network.** `script/berciu_baseline_comparison.py` downloads its
+  baseline, three files of figshare article 26999296, on first run.
+- **The interview transcripts are not shipped.** The Discussion quotes them.
 
 ---
 
@@ -151,7 +202,7 @@ keyring.set_password("login2", "github_token", "<your-token>")
 | `visualize-file-touches.py` | Fetches per-commit file details and prints a terminal report covering file categories, change sizes, language hotspots, test/docs coupling, and engineering-signal heuristics. Usage: `python script/visualize-file-touches.py developers.json --author steipete --month 2025-12` |
 | `detect-agents.py` | Detects which coding agents (Claude Code, Cursor, etc.) are used in a developer's commits via agent-mining heuristics (co-author trailers, message patterns, config files). Usage: `python script/detect-agents.py data/steipete-2025-12.json` |
 | `histogram-commit-time.py` | Prints a horizontal bar chart of commit counts by UTC hour from a monthly data file. Usage: `python script/histogram-commit-time.py data/steipete-2025-12.json` |
-| `analyze-work-schedule.py` | Clones every repository of the dataset (commits only) to recover each commit's local time from its Git author date, and prints per-developer shares of office-hour, night, Saturday and weekend commits (paper, RQ1). Usage: `python script/analyze-work-schedule.py data CLONE_DIR` |
+| `analyze-work-schedule.py` | Prints per-developer shares of office-hour, night, Saturday and weekend commits in author-local time (paper, RQ1), from `data/temporal-spatial/local-hours.csv` and `commits.csv`. With `--clones DIR` it reads the Git author dates from fresh clones instead (Stage A). Usage: `python script/analyze-work-schedule.py [--clones DIR]` |
 | `analyze-activity-rhythm.py` | Computes, from the exported CSVs, the workload measures behind the merged RQ1: densest 8-hour window, rest-phase length (on local hours from `data/temporal-spatial/local-hours.csv`), weekend share, monthly trajectory shape, multi-resolution episodes of elevated activity, and repository dispersion (Gini, switches per day and session). Also prints the pre-agent baseline constants it compares against. Reads `data/temporal-spatial/`. Usage: `python script/analyze-activity-rhythm.py [--commits PATH] [--sessions PATH] [--weekly PATH] [--local-hours PATH] [--json PATH]` |
 | `analyze-temporal-collapses.py` | Reports, per developer, the weekly activity collapses (maximal runs of consecutive ISO weeks with a strictly decreasing commit count) ranked by steepest slope and by peak-to-valley elevation. Reads `data/temporal-spatial/commits.csv`. Usage: `python script/analyze-temporal-collapses.py [--top N] [--developer HANDLE]` |
 | `plot-temporal-spatial-shape.py` | Draws the merged RQ1 shape figures: monthly weekday/weekend commit trajectories and the weekday share profile. Writes to `paper/figures/temporal-spatial/`. Usage: `python script/plot-temporal-spatial-shape.py` |
@@ -218,10 +269,10 @@ https://arxiv.org/abs/2506.12014 — Code/data: https://github.com/ignorancex/LL
 
 ## License
 
-MIT
+MIT, see [`LICENSE`](LICENSE).
 
 ---
 
 ## Contact
 
-Open an issue on the repository https://github.com/tdegueul/what-are-they-doing
+Open an issue on the repository https://github.com/labri-progress/what-are-they-doing
