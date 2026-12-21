@@ -12,10 +12,8 @@ for the submission build and to the arXiv version's DOI for the arXiv build.
 
 ## Before depositing
 
-- Fill every `TODO` in both files: creators (name as `Family, Given`, affiliation, optional `orcid`)
-  and, in `version`, the dataset commit the archive is built from.
-- The dataset repository has no `LICENSE` file although its README says MIT
-  (`replication-package/README.md`, "Known gaps"). `license: mit` here assumes that file is added.
+- Set `version` in both files to the dataset commit the archives are built from. The creators
+  follow the author order of the email of 2026-12-17 ("paper what-are-they-doing").
 - Build the archives from the manifest (`replication-package/MANIFEST.md`). Zenodo takes at most 100
   files per record, so upload archives, not the tree: the package without `data/commits/`
   (848 MB) and `data/commits/` as its own archive (3.8 GB, 146,587 files).
@@ -25,7 +23,7 @@ for the submission build and to the arXiv version's DOI for the arXiv build.
 ```bash
 # the token (scope deposit:write) stays in the keyring: it reaches curl as a header on stdin,
 # never in argv or the environment
-z() { keyring get zenodo token | sed 's/^/Authorization: Bearer /' | curl -sS -H @- "$@"; }
+z() { keyring get login2 zenodo_access_token | sed 's/^/Authorization: Bearer /' | curl -sS -H @- "$@"; }
 # create the draft with its metadata
 z -H 'Content-Type: application/json' -d @metadata-emse.json \
   https://zenodo.org/api/deposit/depositions > draft.json
