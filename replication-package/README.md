@@ -120,7 +120,7 @@ into a clean directory, followed by four edits:
 1. Replace `README.md` with a package-specific version. The current one is the dataset README and
    describes only `data/`; the package needs install and run instructions for all three toolchains,
    and a short "Stage B first" note so a reviewer does not start with the collection scripts.
-2. Add `LICENSE` (MIT, as the README already claims) and `CITATION.cff`.
+2. Add `CITATION.cff`.
 3. Add a top-level dependency manifest for the Python scripts. See gaps.
 4. Drop the entries listed under "Excluded" in the manifest, all of which are working files, build
    products, or dead artifacts.
@@ -129,7 +129,6 @@ into a clean directory, followed by four edits:
 
 Blocking, must be fixed before submission:
 
-- **No `LICENSE` file.** `README.md` says MIT; no file says MIT.
 - **No `CITATION.cff` and no DOI.** Both replication URLs in the paper point at the GitHub repository
   only. `paper/review-checklist.md` item B3 records this.
 - **No dependency manifest for the top-level scripts.** They import `keyring`, `requests`,
