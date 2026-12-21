@@ -124,10 +124,11 @@ from GitHub (Stage A, the collection scripts below) takes days of API time and i
 check a number. [`replication-package/MANIFEST.md`](replication-package/MANIFEST.md) lists every
 script of each stage and what it writes.
 
-Clone with the submodule, which holds the agent-detection heuristics:
+Get the repository, or the archived version cited by the paper, [10.5281/zenodo.25485975](https://doi.org/10.5281/zenodo.25485975):
+two archives that extract into one tree, the package and `data/commits/`.
 
 ```bash
-git clone --recurse-submodules https://github.com/labri-progress/what-are-they-doing.git
+git clone https://github.com/labri-progress/what-are-they-doing.git
 ```
 
 ### Toolchains

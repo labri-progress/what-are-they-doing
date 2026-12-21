@@ -3,8 +3,9 @@
 Planning directory for the artifact that accompanies
 `What Are They Doing?! A Commit-Level Study of Hyperactive AI-Augmented Developers on GitHub`.
 
-**Status: nothing is shipped yet.** This directory holds the manifest and the decisions behind it.
-The channel is Zenodo, as two archives (below); no archive has been built and no DOI reserved yet.
+**Status: built, not yet published.** This directory holds the manifest and the decisions behind it.
+The channel is Zenodo, as two archives (below), built from commit `fd2c423` into draft deposition
+25485975, whose reserved DOI is 10.5281/zenodo.25485975.
 
 The paper promises, in the introduction and in Section 3.1, "the complete dataset, collection and
 analysis scripts, per-developer analysis notes, and documented false positives". That promise now
@@ -125,8 +126,7 @@ itself is described in `paper/zenodo/README.md`.
 
 Blocking, must be fixed before submission:
 
-- **No DOI.** Both replication URLs in the paper (`\datasetURL`) point at the GitHub repository until
-  the Zenodo deposit exists.
+- **The DOI resolves only once the draft is published.** The paper's `\datasetURL` already cites it.
 
 Deferred:
 
