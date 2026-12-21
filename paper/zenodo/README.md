@@ -37,3 +37,6 @@ z -X POST "$(jq -r .links.publish draft.json)"
 
 For the arXiv version: `POST .../depositions/<emse id>/actions/newversion`, then `PUT` the new draft's
 metadata from `metadata-arxiv.json`, replace the archives, and publish.
+
+Before building the arXiv version's archives, add `CITATION.cff` to the dataset repository, citing
+the arXiv preprint (the dataset's `replication-package/README.md` lists it as deferred to this step).
